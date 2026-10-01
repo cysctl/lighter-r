@@ -1,0 +1,9 @@
+# Keep local and generated files out of the build context
+.git
+.regression
+outputs/*
+!outputs/.gitkeep
+*.o
+non-lin-search
+implementation*
+**/__pycache__
