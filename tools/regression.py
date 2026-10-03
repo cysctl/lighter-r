@@ -81,7 +81,14 @@ PRESENT_BITSLICED = "9B70 E16C 32E5 59A6"
 
 @dataclass(frozen=True)
 class Scenario:
-    """One command line that both binaries must handle identically."""
+    """
+    One command line that for both binaries.
+
+    Mode A scenarios have no new flags. Both binaries get the same command
+    line and their results must be identical. Mode B scenarios give new flags
+    to the candidate only, because the reference does not know them. The
+    check field names the rule that compares the two results.
+    """
 
     name: str
     target: str
@@ -95,8 +102,10 @@ class Scenario:
     files: int = 1
     quick: bool = False
     golden: bool = False
+    new_flags: tuple = ()
+    check: str = "same"
 
-    def command(self, root: Path) -> list:
+    def command(self, root: Path, with_new_flags: bool = False) -> list:
         """Build the command line for the binary inside the given build root."""
         args = [str(root / "non-lin-search")]
         if self.reversible:
@@ -111,6 +120,9 @@ class Scenario:
 
         args.extend(["-r", str(self.ram), "-p", "1"])
         args.extend(["-f", str(root / "libraries" / self.library)])
+
+        if with_new_flags:
+            args.extend(self.new_flags)
         return args
 
 
@@ -230,6 +242,24 @@ SCENARIOS = (
         reversible=False,
         files=2,
         extra=("--not1", "--xor2", "--nand2", "--moai1"),
+    ),
+    # Mode B. The candidate must stop right after the first circuit.
+    Scenario(
+        name="present_first_only",
+        target=SBOXES["PRESENT"],
+        library="NCT_gc.conf",
+        label="PRESENT",
+        new_flags=("--first-only",),
+        check="first_only",
+        quick=True,
+    ),
+    Scenario(
+        name="skinny_first_only",
+        target=SBOXES["SKINNY"],
+        library="NCT_gc.conf",
+        label="SKINNY",
+        new_flags=("--first-only",),
+        check="first_only",
     ),
 )
 
@@ -454,14 +484,19 @@ class RunResult:
     seconds: float
 
 
-def run_tool(scenario: Scenario, root: Path, workdir: Path) -> RunResult:
+def run_tool(
+    scenario: Scenario, root: Path, workdir: Path, with_new_flags: bool = False
+) -> RunResult:
     """Run one scenario inside an empty directory and collect the results."""
     shutil.rmtree(workdir, ignore_errors=True)
     workdir.mkdir(parents=True)
 
     started = time.monotonic()
     proc = subprocess.run(  # noqa: PLW1510
-        scenario.command(root), cwd=workdir, capture_output=True, timeout=RUN_TIMEOUT
+        scenario.command(root, with_new_flags),
+        cwd=workdir,
+        capture_output=True,
+        timeout=RUN_TIMEOUT,
     )
 
     seconds = time.monotonic() - started
@@ -528,6 +563,41 @@ def compare(ref: RunResult, new: RunResult, with_stderr: bool = True) -> list:
             problems.extend(first_difference(ref.files[name], new.files[name]))
 
     return problems
+
+
+def first_circuit(ref: RunResult) -> RunResult:
+    """
+    The part of a reference run up to and including its first circuit.
+
+    The tool prints a cost line right after it writes a circuit file. A run
+    that stops there exits with code 0 and prints nothing to stderr.
+    """
+    lines = ref.stdout.splitlines(keepends=True)
+    stdout = ref.stdout
+    for number, line in enumerate(lines):
+        if line.startswith(b"(cost :"):
+            stdout = b"".join(lines[: number + 1])
+            break
+    files = {name: data for name, data in ref.files.items() if name.endswith("_0.c")}
+    return RunResult(
+        0,
+        stdout,
+        b"",
+        files,
+        ref.seconds,
+    )
+
+
+def compare_first_only(ref: RunResult, new: RunResult) -> list:
+    """With --first-only the candidate must stop right after the first circuit."""
+    return compare(first_circuit(ref), new)
+
+
+# Mode B rules by name. Mode A uses "same", the plain comparison.
+CHECKS = {
+    "same": compare,
+    "first_only": compare_first_only,
+}
 
 
 def check_expectation(scenario: Scenario, ref: RunResult) -> list:
@@ -626,7 +696,7 @@ def run_pair(scenario: Scenario, reference: Path, candidate: Path) -> tuple:
     base = RUN_DIR / "scenarios" / scenario.name
     try:
         ref = run_tool(scenario, reference, base / "reference")
-        new = run_tool(scenario, candidate, base / "candidate")
+        new = run_tool(scenario, candidate, base / "candidate", with_new_flags=True)
     except subprocess.TimeoutExpired:
         return None, None
     return ref, new
@@ -641,7 +711,7 @@ def report(scenario: Scenario, ref: RunResult | None, new: RunResult | None) -> 
     assert new is not None
 
     problems = check_expectation(scenario, ref)
-    problems += compare(ref, new)
+    problems += CHECKS[scenario.check](ref, new)
 
     golden = read_golden(scenario) if scenario.golden else None
     if golden is not None:

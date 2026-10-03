@@ -280,6 +280,63 @@ class ScenarioTests(unittest.TestCase):
     def test_quick_subset_is_not_empty(self):
         self.assertTrue(any(s.quick for s in regression.SCENARIOS))
 
+    def test_new_flags_go_to_the_candidate_only(self):
+        s = scenario("present_first_only")
+        self.assertNotIn("--first-only", s.command(Path("/build")))
+        args = s.command(Path("/build"), with_new_flags=True)
+        self.assertEqual(args[-1], "--first-only")
+
+    def test_every_check_is_known(self):
+        for s in regression.SCENARIOS:
+            self.assertIn(s.check, regression.CHECKS, s.name)
+
+    def test_mode_a_scenarios_have_no_new_flags(self):
+        for s in regression.SCENARIOS:
+            if s.check == "same":
+                self.assertEqual(s.new_flags, (), s.name)
+
+
+class FirstOnlyTests(unittest.TestCase):
+    """The --first-only rule must accept a clean stop and nothing else."""
+
+    REF = RunResult(
+        0,
+        b"From\nGenerating implementation 0\n(cost : 600 + 500 -> 11GE)\n"
+        b"Generating implementation 1\n(cost : 500 + 500 -> 10GE)\n",
+        b"sh: 1: notify-send: not found\n",
+        {"impl_A_0.c": b"first\n", "impl_A_1.c": b"second\n"},
+        0.0,
+    )
+    GOOD = RunResult(
+        0,
+        b"From\nGenerating implementation 0\n(cost : 600 + 500 -> 11GE)\n",
+        b"",
+        {"impl_A_0.c": b"first\n"},
+        0.0,
+    )
+
+    def check(self, **changes) -> list:
+        new = dataclasses.replace(self.GOOD, **changes)
+        return regression.compare_first_only(self.REF, new)
+
+    def test_clean_stop_passes(self):
+        self.assertEqual(self.check(), [])
+
+    def test_second_circuit_fails(self):
+        self.assertTrue(self.check(files=self.REF.files))
+
+    def test_extra_stdout_fails(self):
+        self.assertTrue(self.check(stdout=self.REF.stdout))
+
+    def test_stderr_fails(self):
+        self.assertTrue(self.check(stderr=self.REF.stderr))
+
+    def test_nonzero_exit_fails(self):
+        self.assertTrue(self.check(exit_code=1))
+
+    def test_changed_first_circuit_fails(self):
+        self.assertTrue(self.check(files={"impl_A_0.c": b"other\n"}))
+
 
 class GoldenTests(unittest.TestCase):
     """Golden outputs must survive a round trip through the disk."""
@@ -364,6 +421,12 @@ class ReportTests(unittest.TestCase):
     def test_missing_golden_passes_before_goldens_exist(self):
         self.assertEqual(self.report("present_gc", result(), result()), 0)
 
+    def test_mode_b_uses_its_own_rule(self):
+        ref = result(stdout=b"a\n(cost : 1)\nb\n", files={"x_0.c": b"1\n"})
+        new = result(stdout=b"a\n(cost : 1)\n", files={"x_0.c": b"1\n"})
+        self.assertEqual(self.report("present_first_only", ref, new), 0)
+        self.assertEqual(self.report("present_first_only", ref, ref), 1)
+
 
 class SelectTests(unittest.TestCase):
     """select must honour the quick and only options."""
@@ -380,7 +443,7 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(self.select(quick=True), expected)
 
     def test_only_matches_part_of_the_name(self):
-        self.assertEqual(self.select(only="skinny"), ["skinny_gc"])
+        self.assertEqual(self.select(only="skinny"), ["skinny_gc", "skinny_first_only"])
 
     def test_unknown_name_selects_nothing(self):
         self.assertEqual(self.select(only="no_such_scenario"), [])
@@ -536,6 +599,10 @@ class MutationTests(unittest.TestCase):
     def test_change_in_an_algorithm_file_is_caught(self):
         edit(self.copy / "mitm.cpp", "long nodes_cmp = 0;", "long nodes_cmp = 0; ")
         self.assert_fails("present_ram_overflow", "Protected file changed mitm.cpp")
+
+    def test_first_only_that_never_stops_is_caught(self):
+        edit(self.copy / "metrics.cpp", "if (!first_only) return;", "return;")
+        self.assert_fails("present_first_only", "Stderr differs")
 
     def test_change_without_visible_effect_is_caught_by_the_guard(self):
         # Stopping one round earlier gives the same output for GIFT, because

@@ -24,6 +24,7 @@
  */
 
 #include "mitm.h"
+#include "metrics.h"
 
 extern function_t start;
 extern function_t arrival;
@@ -182,5 +183,6 @@ void get_implementation(function_t f1,
      cout << "(cost : " << cost_1 << " + " << cost_2 << " -> " << (double)(cost_1 + cost_2)/100 << "GE)" << endl;
      impl.close();
      impl_number ++;
+     bench::after_circuit();
  }
 }

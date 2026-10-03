@@ -5,10 +5,10 @@ EXEC=non-lin-search
 
 all: $(EXEC)
 
-non-lin-search: main.o mitm.o bool_op.o string_bool_op.o utils.o impl_info.o
+non-lin-search: main.o mitm.o bool_op.o string_bool_op.o utils.o impl_info.o metrics.o
 	$(CC) -o $@ $^ $(LDFLAGS)
 
-main.o: main.cpp mitm.h
+main.o: main.cpp mitm.h metrics.h
 	$(CC) -o $@ -c $< $(CFLAGS)
 
 mitm.o: mitm.cpp mitm.h
@@ -23,7 +23,10 @@ string_bool_op.o: string_bool_op.cpp mitm.h
 utils.o: utils.cpp mitm.h
 	$(CC) -o $@ -c $< $(CFLAGS)
 
-impl_info.o: impl_info.cpp mitm.h
+impl_info.o: impl_info.cpp mitm.h metrics.h
+	$(CC) -o $@ -c $< $(CFLAGS)
+
+metrics.o: metrics.cpp metrics.h
 	$(CC) -o $@ -c $< $(CFLAGS)
 
 clean:

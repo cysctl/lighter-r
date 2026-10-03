@@ -24,6 +24,7 @@
  */
 
 #include "mitm.h"
+#include "metrics.h"
 
 vector<bool_op_t> b; // The boolean instructions (B in the paper)
 function_t start;
@@ -488,6 +489,7 @@ int main(int argc, char *argv[])
    { "or3", no_argument, &gate_or3, 1},
    { "andn2", no_argument, &gate_andn2, 1},
    { "orn2", no_argument, &gate_orn2, 1},
+   { "first-only", no_argument, &bench::first_only, 1},
    {0, 0, 0, 0}
   };
 
