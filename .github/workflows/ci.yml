@@ -1,0 +1,89 @@
+# Continuous integration for LIGHTER-R
+#
+# Every run builds the pinned Docker image and runs the unit tests of the
+# regression suite inside it. Then one of the slower suites follows.
+#
+#     quick        develop (push or pull request)
+#     full         master (push or pull request)
+#     mutation     only when the workflow is started by hand
+
+name: CI
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+    branches: [develop, master]
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Suite to run after the unit tests
+        type: choice
+        options: [quick, full, mutation]
+        default: full
+
+permissions:
+  contents: read
+
+# Only pull requests cancel their own superseded runs. Every other run gets a
+# unique group, so each pushed commit is tested and manual runs never collide.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # A manual run uses the chosen suite. Otherwise the target branch decides.
+  SUITE: ${{ inputs.suite || ((github.base_ref || github.ref_name) == 'master' && 'full' || 'quick') }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          # The suite needs the original-upload tag and the full history
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: lighter-r:dev
+          # Full runs ignore the cache, so the release path always proves
+          # that the image still builds from scratch.
+          no-cache: ${{ env.SUITE == 'full' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start the test container
+        run: >
+          docker run -d --name ci
+          -e PYTHONUNBUFFERED=1 -e HOME=/tmp
+          --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work
+          lighter-r:dev sleep infinity
+
+      - name: Run the unit tests
+        run: docker exec ci python3 -m unittest discover -s tests -v
+
+      - name: Run the quick suite
+        if: env.SUITE == 'quick'
+        timeout-minutes: 20
+        run: docker exec ci python3 tools/regression.py --quick
+
+      - name: Run the full suite
+        if: env.SUITE == 'full'
+        timeout-minutes: 50
+        run: docker exec ci python3 tools/regression.py
+
+      - name: Run the mutation tests
+        if: env.SUITE == 'mutation'
+        run: >
+          docker exec -e LIGHTER_MUTATION_TESTS=1 ci
+          python3 -m unittest discover -s tests -k MutationTests -v
