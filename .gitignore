@@ -19,3 +19,7 @@ outputs/*
 
 # Python caches
 __pycache__/
+
+# Golden outputs of the regression suite are kept event when an older rule
+# above matches their names.
+!tests/golden/**
