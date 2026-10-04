@@ -261,6 +261,32 @@ SCENARIOS = (
         new_flags=("--first-only",),
         check="first_only",
     ),
+    # Mode B. Every circuit file gets a metrics header.
+    Scenario(
+        name="present_metrics",
+        target=SBOXES["PRESENT"],
+        library="NCT_gc.conf",
+        label="PRESENT",
+        new_flags=("--metrics",),
+        check="metrics",
+        quick=True,
+    ),
+    Scenario(
+        name="present_qc_metrics",
+        target=SBOXES["PRESENT"],
+        library="NCT_qc.conf",
+        label="PRESENT",
+        new_flags=("--metrics",),
+        check="metrics",
+    ),
+    Scenario(
+        name="skinny_first_only_metrics",
+        target=SBOXES["SKINNY"],
+        library="NCT_gc.conf",
+        label="SKINNY",
+        new_flags=("--first-only", "--metrics"),
+        check="first_only_metrics",
+    ),
 )
 
 
@@ -593,10 +619,115 @@ def compare_first_only(ref: RunResult, new: RunResult) -> list:
     return compare(first_circuit(ref), new)
 
 
+HEADER_BEGIN = b"// --- METRICS BEGIN ---\n"
+HEADER_END = b"// --- METRICS END ---\n"
+
+# LUT and node count at the first circuit with NCT_gc, keyed by the
+# bit-sliced target. The node counts are the same on every machine.
+FIRST_CIRCUIT = {
+    "9B70 E16C 32E5 59A6": ("C56B90AD3EF84712", 3849110),  # PRESENT
+    "A555 C03F 4787 29B3": ("C6901A2B385D4E7F", 1846043),  # SKINNY
+    "5563 3C59 4EB1 8778": ("1A4C6F392DB7508E", 149629),  # GIFT
+}
+
+
+def split_header(data: bytes) -> tuple:
+    """Split a circuit file into its metrics fields and the original body."""
+    if not data.startswith(HEADER_BEGIN) or HEADER_END not in data:
+        return None, data
+    head, body = data[len(HEADER_BEGIN) :].split(HEADER_END, 1)
+    fields = {}
+    for line in head.decode().splitlines():
+        key, _, value = line.removeprefix("// ").partition(":")
+        fields[key.strip()] = value.strip()
+    return fields, body
+
+
+def body_line(body: bytes, prefix: str) -> str | None:
+    """Return the rest of the first body line that starts with prefix."""
+    for line in body.decode().splitlines():
+        if line.startswith(prefix):
+            return line[len(prefix) :].strip()
+    return None
+
+
+def check_header(name: str, fields: dict | None, body: bytes) -> list:
+    """
+    The metrics header of one circuit file must agree with the file.
+
+    The expected values come from the file name and from the lines that the
+    original tool writes, so no scenario details are needed.
+    """
+    if fields is None:
+        return [f"{name} has no metrics header"]
+
+    bit_sliced = body_line(body, "//to : ")
+    library = body_line(body, "// Logic Library : ")
+    lut, nodes = FIRST_CIRCUIT.get(bit_sliced or "", (None, None))
+    label = name.removeprefix("implementation").rsplit("_", 1)[0].strip("_")
+    expected = {
+        "Format version": "1",
+        "Algorithm": label,
+        "Bit-sliced": bit_sliced,
+        "Library": library,
+        "Result": "FOUND",
+    }
+    if lut is not None:
+        expected["LUT"] = lut
+    if nodes is not None and library == "NCT_gc" and name.endswith("_0.c"):
+        expected["Nodes total"] = str(nodes)
+
+    problems = [
+        f"{name} {key} is {fields.get(key)!r}, expected {value!r}"
+        for key, value in expected.items()
+        if fields.get(key) != value
+    ]
+
+    cost = body_line(body, "// Cost : ")
+    parts = fields.get("Meeting split", "").split()
+    if len(parts) != 5 or parts[0] != "start" or parts[3] != "target":
+        problems.append(f"{name} Meeting split is malformed")
+    elif cost is None or int(parts[1]) + int(parts[4]) != round(float(cost) * 100):
+        problems.append(f"{name} Meeting split does not match the cost line")
+    return problems
+
+
+def strip_headers(new: RunResult) -> tuple:
+    """Check and remove the metrics header of every circuit file."""
+    problems = []
+    files = {}
+    for name, data in new.files.items():
+        fields, body = split_header(data)
+        problems += check_header(name, fields, body)
+        files[name] = body
+    stripped = RunResult(
+        new.exit_code,
+        new.stdout,
+        new.stderr,
+        files,
+        new.seconds,
+    )
+    return stripped, problems
+
+
+def compare_metrics(ref: RunResult, new: RunResult) -> list:
+    """With --metrics only the header is new. The rest must stay the same."""
+    stripped, problems = strip_headers(new)
+    return problems + compare(ref, stripped)
+
+
+def compare_first_only_metrics(ref: RunResult, new: RunResult) -> list:
+    """Both flags together. The header is new and the run stops early."""
+    stripped, problems = strip_headers(new)
+    return problems + compare_first_only(ref, stripped)
+
+
 # Mode B rules by name. Mode A uses "same", the plain comparison.
 CHECKS = {
     "same": compare,
     "first_only": compare_first_only,
+    "metrics": compare_metrics,
+    "first_only_metrics": compare_first_only_metrics,
 }
 
 

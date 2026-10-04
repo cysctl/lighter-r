@@ -338,6 +338,75 @@ class FirstOnlyTests(unittest.TestCase):
         self.assertTrue(self.check(files={"impl_A_0.c": b"other\n"}))
 
 
+class MetricsHeaderTests(unittest.TestCase):
+    """The --metrics rules must accept a sound header and nothing else."""
+
+    NAME = "implementation_PRESENT_0.c"
+    BODY = (
+        b"// from : 00FF 0F0F 3333 5555 \n"
+        b"//to : 9B70 E16C 32E5 59A6 \n"
+        b"// Cost : 11\n"
+        b"// Logic Library : NCT_gc\n"
+    )
+
+    def header(self, **changes) -> bytes:
+        fields = {
+            "Format version": "1",
+            "Algorithm": "PRESENT",
+            "LUT": "C56B90AD3EF84712",
+            "Bit-sliced": "9B70 E16C 32E5 59A6",
+            "Library": "NCT_gc",
+            "Result": "FOUND",
+            "Meeting split": "start 600 + target 500",
+            "Nodes total": "3849110",
+        }
+        fields.update(changes)
+        lines = "".join(f"// {key} : {value}\n" for key, value in fields.items())
+        return regression.HEADER_BEGIN + lines.encode() + regression.HEADER_END
+
+    def check(self, **changes) -> list:
+        fields, body = regression.split_header(self.header(**changes) + self.BODY)
+        return regression.check_header(self.NAME, fields, body)
+
+    def test_split_returns_the_original_body(self):
+        fields, body = regression.split_header(self.header() + self.BODY)
+        self.assertEqual(body, self.BODY)
+        self.assertEqual(fields["Bit-sliced"], "9B70 E16C 32E5 59A6")
+
+    def test_file_without_header_is_reported(self):
+        fields, body = regression.split_header(self.BODY)
+        self.assertIsNone(fields)
+        self.assertTrue(regression.check_header(self.NAME, fields, body))
+
+    def test_sound_header_passes(self):
+        self.assertEqual(self.check(), [])
+
+    def test_wrong_algorithm_fails(self):
+        self.assertTrue(self.check(Algorithm="GIFT"))
+
+    def test_wrong_lut_fails(self):
+        self.assertTrue(self.check(LUT="0123456789ABCDEF"))
+
+    def test_wrong_library_fails(self):
+        self.assertTrue(self.check(Library="NCT_qc"))
+
+    def test_wrong_node_count_fails(self):
+        self.assertTrue(self.check(**{"Nodes total": "3849111"}))
+
+    def test_meeting_split_must_match_the_cost_line(self):
+        self.assertTrue(self.check(**{"Meeting split": "start 500 + target 500"}))
+
+    def test_malformed_meeting_split_fails(self):
+        self.assertTrue(self.check(**{"Meeting split": "600 + 500"}))
+
+    def test_only_the_header_may_differ(self):
+        ref = result(files={self.NAME: self.BODY})
+        new = result(files={self.NAME: self.header() + self.BODY})
+        self.assertEqual(regression.compare_metrics(ref, new), [])
+        changed = result(files={self.NAME: self.header() + self.BODY + b"x\n"})
+        self.assertTrue(regression.compare_metrics(ref, changed))
+
+
 class GoldenTests(unittest.TestCase):
     """Golden outputs must survive a round trip through the disk."""
 
@@ -443,7 +512,7 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(self.select(quick=True), expected)
 
     def test_only_matches_part_of_the_name(self):
-        self.assertEqual(self.select(only="skinny"), ["skinny_gc", "skinny_first_only"])
+        self.assertEqual(self.select(only="classic"), ["present_classic"])
 
     def test_unknown_name_selects_nothing(self):
         self.assertEqual(self.select(only="no_such_scenario"), [])
@@ -603,6 +672,10 @@ class MutationTests(unittest.TestCase):
     def test_first_only_that_never_stops_is_caught(self):
         edit(self.copy / "metrics.cpp", "if (!first_only) return;", "return;")
         self.assert_fails("present_first_only", "Stderr differs")
+
+    def test_wrong_node_count_in_the_header_is_caught(self):
+        edit(self.copy / "metrics.cpp", "<< nodes_cmp <<", "<< nodes_cmp + 1 <<")
+        self.assert_fails("present_metrics", "Nodes total is")
 
     def test_change_without_visible_effect_is_caught_by_the_guard(self):
         # Stopping one round earlier gives the same output for GIFT, because

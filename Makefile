@@ -26,7 +26,7 @@ utils.o: utils.cpp mitm.h
 impl_info.o: impl_info.cpp mitm.h metrics.h
 	$(CC) -o $@ -c $< $(CFLAGS)
 
-metrics.o: metrics.cpp metrics.h
+metrics.o: metrics.cpp metrics.h mitm.h
 	$(CC) -o $@ -c $< $(CFLAGS)
 
 clean:
