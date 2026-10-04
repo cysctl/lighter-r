@@ -519,6 +519,7 @@ int main(int argc, char *argv[])
   cout << "To   : " << f2.to_string() << endl;
 
   init_b(conf_file);
+  bench::before_search();
   mitm(f1, f2, l);
 
   return 0;

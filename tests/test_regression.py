@@ -359,6 +359,13 @@ class MetricsHeaderTests(unittest.TestCase):
             "Result": "FOUND",
             "Meeting split": "start 600 + target 500",
             "Nodes total": "3849110",
+            "Wall time (s)": "5.682",
+            "CPU time (s)": "5.634",
+            "Peak RSS (KiB)": "393320",
+            "Threads": "1",
+            "Command line": "non-lin-search -q -o C56B90AD3EF84712 --metrics",
+            "Build": "commit 306d8838d5db, g++ 13.3.0",
+            "Date (UTC)": "2026-10-04T15:22:02Z",
         }
         fields.update(changes)
         lines = "".join(f"// {key} : {value}\n" for key, value in fields.items())
@@ -398,6 +405,24 @@ class MetricsHeaderTests(unittest.TestCase):
 
     def test_malformed_meeting_split_fails(self):
         self.assertTrue(self.check(**{"Meeting split": "600 + 500"}))
+
+    def test_wrong_thread_count_fails(self):
+        self.assertTrue(self.check(Threads="2"))
+
+    def test_malformed_resource_field_fails(self):
+        self.assertTrue(self.check(**{"Peak RSS (KiB)": "lots"}))
+
+    def test_malformed_date_fails(self):
+        self.assertTrue(self.check(**{"Date (UTC)": "yesterday"}))
+
+    def test_program_folder_in_command_line_fails(self):
+        command = "/work/non-lin-search -q -o C56B90AD3EF84712 --metrics"
+        self.assertTrue(self.check(**{"Command line": command}))
+
+    def test_missing_resource_field_fails(self):
+        fields, body = regression.split_header(self.header() + self.BODY)
+        del fields["Wall time (s)"]
+        self.assertTrue(regression.check_header(self.NAME, fields, body))
 
     def test_only_the_header_may_differ(self):
         ref = result(files={self.NAME: self.BODY})

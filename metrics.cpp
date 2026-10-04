@@ -1,24 +1,43 @@
 #include "mitm.h"
 #include "metrics.h"
 
+#include <chrono>
 #include <cstdio>
+#include <ctime>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <sys/resource.h>
+#include <sys/utsname.h>
 #include <unistd.h>
+
+// Only the GNU C library reports its version this way.
+#ifdef __GLIBC__
+#include <gnu/libc-version.h>
+#endif
+
+// The Makefile passes the commit of the source tree.
+#ifndef LIGHTER_COMMIT
+#define LIGHTER_COMMIT "unknown"
+#endif
 
 // State of the original tool.
 extern long nodes_cmp;
 extern string implementation_id;
 extern string conf_file;
 extern function_t unsorted_arrival;
+extern int omp_nb_threads;
 
 namespace bench {
   int first_only = 0;
   int metrics = 0;
 
-  // The comamnd line as it was given.
+  // The command line as it was given.
   static std::vector<std::string> args;
 
+  // Taken before main starts, so the wall time covers the whole run.
+  static const auto started = std::chrono::steady_clock::now();
+  
   void record_args(int argc, char *argv[]) {
     args.assign(argv, argv + argc);
   }
@@ -65,11 +84,104 @@ namespace bench {
     return text;
   }
 
+  // The command line with the program name only, without its folder.
+  // Arguments with spaces are put in quotes.
+  static std::string command_line() {
+    std::string text;
+    for (size_t i=0; i < args.size(); i++) {
+      std::string arg = args[i];
+      if (i == 0) {
+        arg = arg.substr(arg.rfind('/') + 1);
+      }
+      if (arg.find(' ') != std::string::npos) {
+        arg = "\"" + arg + "\"";
+      }
+      text += (i == 0 ? "" : " ") + arg;
+    }
+    return text;
+  }
+
+  // The first line of a file, or "unknown" if it cannot be read.
+  static std::string first_line(const char *path) {
+    std::ifstream file(path);
+    std::string line;
+    if (!std::getline(file, line) || line.empty()) {
+      return "unknown";
+    }
+    return line;
+  }
+
+  // The value of the first line that starts with key, such as the CPU model
+  // in /proc/cpuinfo. Spaces and quotes around the value are removed.
+  static std::string file_value(const char *path, const std::string &key, char separator) {
+    std::ifstream file(path);
+    for (std::string line; std::getline(file, line);) {
+      size_t at = line.find(separator);
+      if (line.rfind(key, 0) != 0 || at == std::string::npos) {
+        continue;
+      }
+      size_t begin = line.find_first_not_of(" \t\"", at + 1);
+      size_t end = line.find_last_not_of(" \t\"");
+      if (begin == std::string::npos || end < begin) {
+        return "unknown";
+      }
+      return line.substr(begin, end - begin + 1);
+    }
+    return "unknown";
+  }
+
+  // The machine, CPU, operating system, kernel and C library. The first
+  // three come from Linux files and are unknown on other systems.
+  static std::string host() {
+    struct utsname name;
+    std::string kernel = "unknown";
+    if (uname(&name) == 0) {
+      kernel = std::string(name.sysname) + " " + name.release + " " + name.machine;
+    }
+    std::string text = first_line("/sys/devices/virtual/dmi/id/product_name") + ", "
+                     + file_value("/proc/cpuinfo", "model name", ':') + ", "
+                     + file_value("/etc/os-release", "PRETTY_NAME", '=') + ", "
+                     + kernel;
+
+#ifdef __GLIBC__
+  text += std::string(", glibc ") + gnu_get_libc_version();
+#endif
+      return text;
+  }
+
+  // The current time in UTC.
+  static std::string utc_now() {
+    std::time_t now = std::time(nullptr);
+    char text[32];
+    std::strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&now));
+    return text;
+  }
+
+  void before_search() {
+    if (metrics && omp_nb_threads != 1) {
+      std::cerr << "warning: with -p " << omp_nb_threads
+                << " the circuits and node counts may differ from run to run\n";
+    }
+  }
+
   std::string header(int cost_1, int cost_2, bool start_first) {
     if (!metrics) return "";
 
+    std::chrono::duration<double> wall = std::chrono::steady_clock::now() - started;
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    double cpu = usage.ru_utime.tv_sec + usage.ru_stime.tv_sec + (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6;
+
+    // Linux gives the peak RSS in KiB and macOS gives it in bytes.
+#ifdef __APPLE__
+  long peak_kib = usage.ru_maxrss / 1024;
+#else
+  long peak_kib = usage.ru_maxrss;
+#endif
+  
     std::ostringstream out;
-    out << "// --- METRICS BEGIN ---\n"
+    out << std::fixed << std::setprecision(3)
+        << "// --- METRICS BEGIN ---\n"
         << "// Format version   : 1\n"
         << "// Algorithm        : " << algorithm() << "\n"
         << "// LUT              : " << lut() << "\n"
@@ -79,6 +191,14 @@ namespace bench {
         << "// Meeting split    : start " << (start_first ? cost_1 : cost_2)
         << " + target " << (start_first ? cost_2 : cost_1) << "\n"
         << "// Nodes total      : " << nodes_cmp << "\n"
+        << "// Wall time (s)    : " << wall.count() << "\n"
+        << "// CPU time (s)     : " << cpu << "\n"
+        << "// Peak RSS (KiB)   : " << peak_kib << "\n"
+        << "// Threads          : " << omp_nb_threads << "\n"
+        << "// Command line     : " << command_line() << "\n"
+        << "// Build            : commit " << LIGHTER_COMMIT << ", g++ " << __VERSION__ << "\n"
+        << "// Host             : " << host() << "\n"
+        << "// Date (UTC)       : " << utc_now() << "\n"
         << "// --- METRICS END ---\n";
     return out.str();
   }

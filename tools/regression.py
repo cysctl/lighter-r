@@ -671,6 +671,7 @@ def check_header(name: str, fields: dict | None, body: bytes) -> list:
         "Bit-sliced": bit_sliced,
         "Library": library,
         "Result": "FOUND",
+        "Threads": "1",
     }
     if lut is not None:
         expected["LUT"] = lut
@@ -689,6 +690,22 @@ def check_header(name: str, fields: dict | None, body: bytes) -> list:
         problems.append(f"{name} Meeting split is malformed")
     elif cost is None or int(parts[1]) + int(parts[4]) != round(float(cost) * 100):
         problems.append(f"{name} Meeting split does not match the cost line")
+
+    # Times, memory and the build differ between machines, so only their
+    # form is checked. Host is not checked at all.
+    try:
+        times = float(fields["Wall time (s)"]), float(fields["CPU time (s)"])
+        if min(times) < 0 or int(fields["Peak RSS (KiB)"]) <= 0:
+            problems.append(f"{name} resource fields are out of range")
+        time.strptime(fields["Date (UTC)"], "%Y-%m-%dT%H:%M:%SZ")
+    except (KeyError, ValueError) as error:
+        problems.append(f"{name} has a missing or malformed field {error}")
+    if "--metrics" not in fields.get("Command line", ""):
+        problems.append(f"{name} Command line does not show --metrics")
+    if not fields.get("Command line", "").startswith("non-lin-search "):
+        problems.append(f"{name} Command line keeps the folder of the program")
+    if not fields.get("Build", "").startswith("commit "):
+        problems.append(f"{name} Build is malformed")
     return problems
 
 

@@ -3,6 +3,10 @@ CFLAGS= -std=c++14 -O3 -Wall -Wextra -pedantic -Wno-unused-variable -Wno-unused-
 LDFLAGS=
 EXEC=non-lin-search
 
+# Commit of the source tree for the metrics header. A trailing -dirty means
+# that the tree had changes that were not committed.
+COMMIT ?= $(shell git describe --always --dirty --match=NONE --abbrev=12 2>/dev/null || echo unknown)
+
 all: $(EXEC)
 
 non-lin-search: main.o mitm.o bool_op.o string_bool_op.o utils.o impl_info.o metrics.o
@@ -26,8 +30,13 @@ utils.o: utils.cpp mitm.h
 impl_info.o: impl_info.cpp mitm.h metrics.h
 	$(CC) -o $@ -c $< $(CFLAGS)
 
-metrics.o: metrics.cpp metrics.h mitm.h
-	$(CC) -o $@ -c $< $(CFLAGS)
+# Built on every make, so the commit in the header is never out of date.
+metrics.o: metrics.cpp metrics.h mitm.h FORCE
+	$(CC) -o $@ -c $< $(CFLAGS) -DLIGHTER_COMMIT=\"$(COMMIT)\"
+
+FORCE:
+
+.PHONY: FORCE
 
 clean:
 	rm -rf *.o

@@ -1,5 +1,5 @@
 // Benchmark options added to LIGHTER-R. Each one is off by default, so the
-// too behaves exactly like the original unless a new option is given.
+// tool behaves exactly like the original unless a new option is given.
 
 #ifndef METRICS_H
 #define METRICS_H
@@ -10,12 +10,15 @@ namespace bench {
   // Set to 1 by --first-only.
   extern int first_only;
 
-  // Step to 1 by --metrics.
+  // Set to 1 by --metrics.
   extern int metrics;
   
   // Keeps the command line before getopt reorders it.
   void record_args(int argc, char *argv[]);
 
+  // Called once after the options are read and before the search starts.
+  void before_search();
+  
   // The metrics block for the top of a circuit file, or an empty string
   // without --metrics. cost_1 and cost_2 are the two halves of the circuit
   // as the tool prints them. start_first tells if cost_1 comes from the
