@@ -175,7 +175,7 @@ void get_implementation(function_t f1,
      shortest_path = cost_1+cost_2;
      int beg = conf_file.rfind("/");
      int end = conf_file.rfind(".");
-     ofstream impl("implementation" + implementation_id + to_string(impl_number) + ".c");
+     ofstream impl(bench::output_path("implementation" + implementation_id + to_string(impl_number) + ".c"));
      impl << bench::header(cost_1, cost_2, g1 == &f1_succ);
      if(unsorted_function == start) impl << s2 << s1;
      else if(unsorted_function == arrival) impl << s1 << s2;

@@ -104,6 +104,7 @@ class Scenario:
     golden: bool = False
     new_flags: tuple = ()
     check: str = "same"
+    outputs_folder: bool = False
 
     def command(self, root: Path, with_new_flags: bool = False) -> list:
         """Build the command line for the binary inside the given build root."""
@@ -286,6 +287,26 @@ SCENARIOS = (
         label="SKINNY",
         new_flags=("--first-only", "--metrics"),
         check="first_only_metrics",
+    ),
+    # Both runs start in a folder that has an outputs folder. The reference
+    # ignores it, the candidate writes its circuit files into it.
+    Scenario(
+        name="present_outputs_folder",
+        target=SBOXES["PRESENT"],
+        library="NCT_gc.conf",
+        label="PRESENT",
+        outputs_folder=True,
+        check="outputs_folder",
+        quick=True,
+    ),
+    Scenario(
+        name="skinny_outputs_folder_first_only_metrics",
+        target=SBOXES["SKINNY"],
+        library="NCT_gc.conf",
+        label="SKINNY",
+        new_flags=("--first-only", "--metrics"),
+        outputs_folder=True,
+        check="outputs_folder_first_only_metrics",
     ),
 )
 
@@ -516,6 +537,8 @@ def run_tool(
     """Run one scenario inside an empty directory and collect the results."""
     shutil.rmtree(workdir, ignore_errors=True)
     workdir.mkdir(parents=True)
+    if scenario.outputs_folder:
+        (workdir / "outputs").mkdir()
 
     started = time.monotonic()
     proc = subprocess.run(  # noqa: PLW1510
@@ -739,12 +762,45 @@ def compare_first_only_metrics(ref: RunResult, new: RunResult) -> list:
     return problems + compare_first_only(ref, stripped)
 
 
+def move_out_of_outputs(new: RunResult) -> tuple:
+    """Every file must be inside the outputs folder. Move it to the top."""
+    problems = []
+    files = {}
+    for name, data in new.files.items():
+        folder, _, base = name.rpartition("/")
+        if folder != "outputs":
+            problems.append(f"{name} is not inside outputs")
+        files[base] = data
+    moved = RunResult(
+        new.exit_code,
+        new.stdout,
+        new.stderr,
+        files,
+        new.seconds,
+    )
+    return moved, problems
+
+
+def compare_outputs_folder(ref: RunResult, new: RunResult) -> list:
+    """With an outputs folder the circuit files only move into it."""
+    moved, problems = move_out_of_outputs(new)
+    return problems + compare(ref, moved)
+
+
+def compare_outputs_folder_first_only_metrics(ref: RunResult, new: RunResult) -> list:
+    """An outputs folder together with --first-only and --metrics."""
+    moved, problems = move_out_of_outputs(new)
+    return problems + compare_first_only_metrics(ref, moved)
+
+
 # Mode B rules by name. Mode A uses "same", the plain comparison.
 CHECKS = {
     "same": compare,
     "first_only": compare_first_only,
     "metrics": compare_metrics,
     "first_only_metrics": compare_first_only_metrics,
+    "outputs_folder": compare_outputs_folder,
+    "outputs_folder_first_only_metrics": compare_outputs_folder_first_only_metrics,
 }
 
 

@@ -432,6 +432,23 @@ class MetricsHeaderTests(unittest.TestCase):
         self.assertTrue(regression.compare_metrics(ref, changed))
 
 
+class OutputsFolderTests(unittest.TestCase):
+    """With an outputs folder only the place of the circuit files changes."""
+
+    REF = result(files={"impl_A_0.c": b"first\n"})
+
+    def test_files_inside_outputs_pass(self):
+        new = result(files={"outputs/impl_A_0.c": b"first\n"})
+        self.assertEqual(regression.compare_outputs_folder(self.REF, new), [])
+
+    def test_file_outside_outputs_fails(self):
+        self.assertTrue(regression.compare_outputs_folder(self.REF, self.REF))
+
+    def test_changed_file_inside_outputs_fails(self):
+        new = result(files={"outputs/impl_A_0.c": b"other\n"})
+        self.assertTrue(regression.compare_outputs_folder(self.REF, new))
+
+
 class GoldenTests(unittest.TestCase):
     """Golden outputs must survive a round trip through the disk."""
 
@@ -672,8 +689,8 @@ class MutationTests(unittest.TestCase):
     def test_changed_file_name_is_caught(self):
         edit(
             self.copy / "impl_info.cpp",
-            'ofstream impl("implementation"',
-            'ofstream impl("implementaton"',
+            'output_path("implementation"',
+            'output_path("implementaton"',
         )
         self.assert_fails("gift_gc", "Set of output files differs")
 
@@ -693,6 +710,10 @@ class MutationTests(unittest.TestCase):
     def test_change_in_an_algorithm_file_is_caught(self):
         edit(self.copy / "mitm.cpp", "long nodes_cmp = 0;", "long nodes_cmp = 0; ")
         self.assert_fails("present_ram_overflow", "Protected file changed mitm.cpp")
+
+    def test_ignored_outputs_folder_is_caught(self):
+        edit(self.copy / "metrics.cpp", 'return "outputs/" + name;', "return name;")
+        self.assert_fails("present_outputs_folder", "is not inside outputs")
 
     def test_first_only_that_never_stops_is_caught(self):
         edit(self.copy / "metrics.cpp", "if (!first_only) return;", "return;")

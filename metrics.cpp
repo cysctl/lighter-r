@@ -8,6 +8,7 @@
 #include <iostream>
 #include <sstream>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 
@@ -211,5 +212,15 @@ namespace bench {
     std::cout.flush();
     std::fflush(nullptr);
     _exit(0);
+  }
+
+  std::string output_path(const std::string &name) {
+    // A folder that cannot be written to is skipped, so the circuit is
+    // never lost.
+    struct stat info;
+    if (stat("outputs", &info) == 0 && S_ISDIR(info.st_mode) && access("outputs", W_OK) == 0) {
+      return "outputs/" + name;
+    }
+    return name;
   }
 }

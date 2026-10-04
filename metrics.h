@@ -27,6 +27,11 @@ namespace bench {
 
   // Called right after a circuit file is written and closed.
   void after_circuit();
+
+  // The path of a circuit file. It is inside the outputs folder when the
+  // current folder has one, otherwise the file stays where the original
+  // tool writes it.
+  std::string output_path(const std::string &name);
 }
 
 #endif
