@@ -17,6 +17,8 @@ namespace bench {
   void record_args(int argc, char *argv[]);
 
   // Called once after the options are read and before the search starts.
+  // With --metrics it also arranges fro an N/A record when no circuit is
+  // found.
   void before_search();
   
   // The metrics block for the top of a circuit file, or an empty string

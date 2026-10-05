@@ -308,6 +308,28 @@ SCENARIOS = (
         outputs_folder=True,
         check="outputs_folder_first_only_metrics",
     ),
+    # Mode B. A search without a circuit leaves an N/A record and a new
+    # exit code.
+    Scenario(
+        name="odd_na_node_limit",
+        target=SBOXES["ODD"],
+        library="NCT_gc.conf",
+        label="ODD",
+        files=0,
+        new_flags=("--metrics",),
+        check="na_node_limit",
+    ),
+    Scenario(
+        name="present_na_cost_limit",
+        target=SBOXES["PRESENT"],
+        library="NCT_gc.conf",
+        label="PRESENT",
+        extra=("-l", "8"),
+        files=0,
+        new_flags=("--metrics",),
+        check="na_cost_limit",
+        quick=True,
+    ),
 )
 
 
@@ -643,7 +665,7 @@ def compare_first_only(ref: RunResult, new: RunResult) -> list:
 
 
 HEADER_BEGIN = b"// --- METRICS BEGIN ---\n"
-HEADER_END = b"// --- METRICS END ---\n"
+HEADER_END = b"// --- METRICS END ---\n\n"
 
 # LUT and node count at the first circuit with NCT_gc, keyed by the
 # bit-sliced target. The node counts are the same on every machine.
@@ -674,6 +696,28 @@ def body_line(body: bytes, prefix: str) -> str | None:
     return None
 
 
+def check_run_fields(name: str, fields: dict) -> list:
+    """
+    Times, memory and the build differ between machines, so only their form
+    is checked. Host is not checked at all.
+    """
+    problems = []
+    try:
+        times = float(fields["Wall time (s)"]), float(fields["CPU time (s)"])
+        if min(times) < 0 or int(fields["Peak RSS (KiB)"]) <= 0:
+            problems.append(f"{name} resource fields are out of range")
+        time.strptime(fields["Date (UTC)"], "%Y-%m-%dT%H:%M:%SZ")
+    except (KeyError, ValueError) as error:
+        problems.append(f"{name} has a missing or malformed field {error}")
+    if "--metrics" not in fields.get("Command line", ""):
+        problems.append(f"{name} Command line does not show --metrics")
+    if not fields.get("Command line", "").startswith("non-lin-search "):
+        problems.append(f"{name} Command line keeps the folder of the program")
+    if not fields.get("Build", "").startswith("commit "):
+        problems.append(f"{name} Build is malformed")
+    return problems
+
+
 def check_header(name: str, fields: dict | None, body: bytes) -> list:
     """
     The metrics header of one circuit file must agree with the file.
@@ -694,6 +738,7 @@ def check_header(name: str, fields: dict | None, body: bytes) -> list:
         "Bit-sliced": bit_sliced,
         "Library": library,
         "Result": "FOUND",
+        "Reason": "-",
         "Threads": "1",
     }
     if lut is not None:
@@ -714,22 +759,36 @@ def check_header(name: str, fields: dict | None, body: bytes) -> list:
     elif cost is None or int(parts[1]) + int(parts[4]) != round(float(cost) * 100):
         problems.append(f"{name} Meeting split does not match the cost line")
 
-    # Times, memory and the build differ between machines, so only their
-    # form is checked. Host is not checked at all.
-    try:
-        times = float(fields["Wall time (s)"]), float(fields["CPU time (s)"])
-        if min(times) < 0 or int(fields["Peak RSS (KiB)"]) <= 0:
-            problems.append(f"{name} resource fields are out of range")
-        time.strptime(fields["Date (UTC)"], "%Y-%m-%dT%H:%M:%SZ")
-    except (KeyError, ValueError) as error:
-        problems.append(f"{name} has a missing or malformed field {error}")
-    if "--metrics" not in fields.get("Command line", ""):
-        problems.append(f"{name} Command line does not show --metrics")
-    if not fields.get("Command line", "").startswith("non-lin-search "):
-        problems.append(f"{name} Command line keeps the folder of the program")
-    if not fields.get("Build", "").startswith("commit "):
-        problems.append(f"{name} Build is malformed")
-    return problems
+    return problems + check_run_fields(name, fields)
+
+
+def check_na_record(
+    name: str, fields: dict | None, body: bytes, reason: str, nodes: str | None
+) -> list:
+    """An N/A record has the same fields as a header but no circuit."""
+    if fields is None:
+        return [f"{name} has no metrics header"]
+
+    label = name.removeprefix("implementation").removesuffix("NA.c").strip("_")
+    expected = {
+        "Format version": "1",
+        "Algorithm": label,
+        "Result": "N/A",
+        "Reason": reason,
+        "Meeting split": "-",
+        "Threads": "1",
+    }
+    if nodes is not None:
+        expected["Nodes total"] = nodes
+
+    problems = [
+        f"{name} {key} is {fields.get(key)!r}, expected {value!r}"
+        for key, value in expected.items()
+        if fields.get(key) != value
+    ]
+    if body:
+        problems.append(f"{name} has lines after the record")
+    return problems + check_run_fields(name, fields)
 
 
 def strip_headers(new: RunResult) -> tuple:
@@ -793,6 +852,42 @@ def compare_outputs_folder_first_only_metrics(ref: RunResult, new: RunResult) ->
     return problems + compare_first_only_metrics(ref, moved)
 
 
+def compare_na(
+    ref: RunResult, new: RunResult, code: int, reason: str, nodes: str | None = None
+) -> list:
+    """
+    A search without a circuit leaves one N/A record and a new exit code.
+    Everything else must stay as in the reference.
+    """
+    problems = []
+    if new.exit_code != code:
+        problems.append(f"Exit code is {new.exit_code}, expected {code}")
+    records = [name for name in new.files if name.endswith("NA.c")]
+    if len(records) != 1:
+        problems.append(f"Expected one N/A record, found {sorted(new.files)}")
+    for name in records:
+        fields, body = split_header(new.files[name])
+        problems += check_na_record(name, fields, body, reason, nodes)
+    rest = RunResult(
+        ref.exit_code,
+        new.stdout,
+        new.stderr,
+        {name: data for name, data in new.files.items() if name not in records},
+        new.seconds,
+    )
+    return problems + compare(ref, rest)
+
+
+def compare_na_node_limit(ref: RunResult, new: RunResult) -> list:
+    """With -r 1 the search stops after 100000000 / 12 nodes."""
+    return compare_na(ref, new, 12, "node limit", "8333333")
+
+
+def compare_na_cost_limit(ref: RunResult, new: RunResult) -> list:
+    """With -l the search stops at the cost limit."""
+    return compare_na(ref, new, 13, "cost limit")
+
+
 # Mode B rules by name. Mode A uses "same", the plain comparison.
 CHECKS = {
     "same": compare,
@@ -801,6 +896,8 @@ CHECKS = {
     "first_only_metrics": compare_first_only_metrics,
     "outputs_folder": compare_outputs_folder,
     "outputs_folder_first_only_metrics": compare_outputs_folder_first_only_metrics,
+    "na_node_limit": compare_na_node_limit,
+    "na_cost_limit": compare_na_cost_limit,
 }
 
 

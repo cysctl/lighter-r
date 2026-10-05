@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <iomanip>
 #include <iostream>
@@ -24,6 +25,7 @@
 
 // State of the original tool.
 extern long nodes_cmp;
+extern long max_nodes;
 extern string implementation_id;
 extern string conf_file;
 extern function_t unsorted_arrival;
@@ -36,6 +38,9 @@ namespace bench {
   // The command line as it was given.
   static std::vector<std::string> args;
 
+  // Number of circuit files written so far.
+  static int circuits = 0;
+  
   // Taken before main starts, so the wall time covers the whole run.
   static const auto started = std::chrono::steady_clock::now();
   
@@ -158,16 +163,8 @@ namespace bench {
     return text;
   }
 
-  void before_search() {
-    if (metrics && omp_nb_threads != 1) {
-      std::cerr << "warning: with -p " << omp_nb_threads
-                << " the circuits and node counts may differ from run to run\n";
-    }
-  }
-
-  std::string header(int cost_1, int cost_2, bool start_first) {
-    if (!metrics) return "";
-
+  // The metrics block that circuit files and N/A records start with.
+  static std::string block(const std::string &result, const std::string &reason, const std::string &split) {
     std::chrono::duration<double> wall = std::chrono::steady_clock::now() - started;
     struct rusage usage;
     getrusage(RUSAGE_SELF, &usage);
@@ -179,32 +176,68 @@ namespace bench {
 #else
   long peak_kib = usage.ru_maxrss;
 #endif
-  
+
     std::ostringstream out;
     out << std::fixed << std::setprecision(3)
         << "// --- METRICS BEGIN ---\n"
-        << "// Format version   : 1\n"
-        << "// Algorithm        : " << algorithm() << "\n"
-        << "// LUT              : " << lut() << "\n"
-        << "// Bit-sliced       : " << bit_sliced() << "\n"
-        << "// Library          : " << library() << "\n"
-        << "// Result           : FOUND\n"
-        << "// Meeting split    : start " << (start_first ? cost_1 : cost_2)
-        << " + target " << (start_first ? cost_2 : cost_1) << "\n"
-        << "// Nodes total      : " << nodes_cmp << "\n"
-        << "// Wall time (s)    : " << wall.count() << "\n"
-        << "// CPU time (s)     : " << cpu << "\n"
-        << "// Peak RSS (KiB)   : " << peak_kib << "\n"
-        << "// Threads          : " << omp_nb_threads << "\n"
-        << "// Command line     : " << command_line() << "\n"
-        << "// Build            : commit " << LIGHTER_COMMIT << ", g++ " << __VERSION__ << "\n"
-        << "// Host             : " << host() << "\n"
-        << "// Date (UTC)       : " << utc_now() << "\n"
-        << "// --- METRICS END ---\n";
-    return out.str();
+        << "// Format version: 1\n"
+        << "// Algorithm: " << algorithm() << "\n"
+        << "// LUT: " << lut() << "\n"
+        << "// Bit-sliced: " << bit_sliced() << "\n"
+        << "// Library: " << library() << "\n"
+        << "// Result: " << result << "\n"
+        << "// Reason: " << reason << "\n"
+        << "// Meeting split: " << split << "\n"
+        << "// Nodes total: " << nodes_cmp << "\n"
+        << "// Wall time (s): " << wall.count() << "\n"
+        << "// CPU time (s): " << cpu << "\n"
+        << "// Peak RSS (KiB): " << peak_kib << "\n"
+        << "// Threads: " << omp_nb_threads << "\n"
+        << "// Command line: " << command_line() << "\n"
+        << "// Build: commit " << LIGHTER_COMMIT << ", g++ " << __VERSION__ << "\n"
+        << "// Host: " << host() << "\n"
+        << "// Date (UTC): " << utc_now() << "\n"
+        << "// --- METRICS END ---\n\n";
+  return out.str();
+  }
+
+  std::string header(int cost_1, int cost_2, bool start_first) {
+    if (!metrics) return "";
+
+    std::string split = "start " + std::to_string(start_first ? cost_1 : cost_2)
+                      + " + target " + std::to_string(start_first ? cost_2 : cost_1);
+    return block("FOUND", "-", split);
+  }
+
+  // Runs when the tool exits. If no circuit was found, it writes an N/A
+  // record and sets the exit code to 12 for the node limit of -r or to 13
+  // for the cost limit of -l.
+  static void after_search(){
+    if(circuits > 0) return;
+
+    bool node_limit = nodes_cmp == max_nodes;
+    std::ofstream record(output_path("implementation" + implementation_id + "NA.c"));
+    record << block("N/A", node_limit ? "node limit" : "cost limit", "-");
+    record.close();
+
+    // _exit sets the exit code and skips freeing the search trees.
+    std::cout.flush();
+    std::fflush(nullptr);
+    _exit(node_limit ? 12 : 13);
+  }
+
+  void before_search() {
+    if (metrics && omp_nb_threads != 1) {
+      std::cerr << "warning: with -p " << omp_nb_threads
+                << " the circuits and node counts may differ from run to run.\n";
+    }
+    if (metrics) {
+      std::atexit(after_search);
+    }
   }
   
   void after_circuit() {
+    circuits++;
     if (!first_only) return;
 
     // Stop right after the first circuit. _exit skips freeing the search

@@ -357,6 +357,7 @@ class MetricsHeaderTests(unittest.TestCase):
             "Bit-sliced": "9B70 E16C 32E5 59A6",
             "Library": "NCT_gc",
             "Result": "FOUND",
+            "Reason": "-",
             "Meeting split": "start 600 + target 500",
             "Nodes total": "3849110",
             "Wall time (s)": "5.682",
@@ -406,6 +407,9 @@ class MetricsHeaderTests(unittest.TestCase):
     def test_malformed_meeting_split_fails(self):
         self.assertTrue(self.check(**{"Meeting split": "600 + 500"}))
 
+    def test_reason_on_a_found_circuit_fails(self):
+        self.assertTrue(self.check(Reason="cost limit"))
+
     def test_wrong_thread_count_fails(self):
         self.assertTrue(self.check(Threads="2"))
 
@@ -447,6 +451,61 @@ class OutputsFolderTests(unittest.TestCase):
     def test_changed_file_inside_outputs_fails(self):
         new = result(files={"outputs/impl_A_0.c": b"other\n"})
         self.assertTrue(regression.compare_outputs_folder(self.REF, new))
+
+
+class NaRecordTests(unittest.TestCase):
+    """The N/A rules must accept one sound record and nothing else."""
+
+    NAME = "implementation_ODD_NA.c"
+    REF = result(files={})
+
+    def record(self, **changes) -> bytes:
+        fields = {
+            "Format version": "1",
+            "Algorithm": "ODD",
+            "LUT": "5C6B90AD3EF84712",
+            "Bit-sliced": "5B70 E16C 32E5 99A6",
+            "Library": "NCT_gc",
+            "Result": "N/A",
+            "Reason": "node limit",
+            "Meeting split": "-",
+            "Nodes total": "8333333",
+            "Wall time (s)": "17.332",
+            "CPU time (s)": "17.133",
+            "Peak RSS (KiB)": "1145440",
+            "Threads": "1",
+            "Command line": "non-lin-search -q -o 5C6B90AD3EF84712 -s ODD --metrics",
+            "Build": "commit 35f0d675248c, g++ 13.3.0",
+            "Date (UTC)": "2026-10-04T19:48:53Z",
+        }
+        fields.update(changes)
+        lines = "".join(f"// {key} : {value}\n" for key, value in fields.items())
+        return regression.HEADER_BEGIN + lines.encode() + regression.HEADER_END
+
+    def check(self, exit_code=12, **changes) -> list:
+        new = result(exit_code=exit_code, files={self.NAME: self.record(**changes)})
+        return regression.compare_na_node_limit(self.REF, new)
+
+    def test_sound_record_passes(self):
+        self.assertEqual(self.check(), [])
+
+    def test_wrong_exit_code_fails(self):
+        self.assertTrue(self.check(exit_code=13))
+
+    def test_wrong_reason_fails(self):
+        self.assertTrue(self.check(Reason="cost limit"))
+
+    def test_wrong_node_count_fails(self):
+        self.assertTrue(self.check(**{"Nodes total": "8333334"}))
+
+    def test_missing_record_fails(self):
+        new = result(exit_code=12, files={})
+        self.assertTrue(regression.compare_na_node_limit(self.REF, new))
+
+    def test_lines_after_the_record_fail(self):
+        data = self.record() + b"F[0] = X[0];\n"
+        new = result(exit_code=12, files={self.NAME: data})
+        self.assertTrue(regression.compare_na_node_limit(self.REF, new))
 
 
 class GoldenTests(unittest.TestCase):
@@ -714,6 +773,14 @@ class MutationTests(unittest.TestCase):
     def test_ignored_outputs_folder_is_caught(self):
         edit(self.copy / "metrics.cpp", 'return "outputs/" + name;', "return name;")
         self.assert_fails("present_outputs_folder", "is not inside outputs")
+
+    def test_wrong_na_exit_code_is_caught(self):
+        edit(
+            self.copy / "metrics.cpp",
+            "bool node_limit = nodes_cmp == max_nodes;",
+            "bool node_limit = true;",
+        )
+        self.assert_fails("present_na_cost_limit", "Exit code is 12, expected 13")
 
     def test_first_only_that_never_stops_is_caught(self):
         edit(self.copy / "metrics.cpp", "if (!first_only) return;", "return;")
