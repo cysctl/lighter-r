@@ -24,6 +24,7 @@
  */
 
 #include "mitm.h"
+#include "metrics.h"
 
 vector<bool_op_t> b; // The boolean instructions (B in the paper)
 function_t start;
@@ -467,7 +468,7 @@ void init_b(string conf_file)
 
 int main(int argc, char *argv[])
 {
-
+  bench::record_args(argc, argv);
   function_t f1({0x00ff, 0x0f0f, 0x3333, 0x5555});
   function_t f2({0xa555, 0xc03f, 0xb878, 0x29b3});
   //function_t f2({0x00ff, 0x0f0f, 0x3333, 0x5555});
@@ -488,6 +489,8 @@ int main(int argc, char *argv[])
    { "or3", no_argument, &gate_or3, 1},
    { "andn2", no_argument, &gate_andn2, 1},
    { "orn2", no_argument, &gate_orn2, 1},
+   { "first-only", no_argument, &bench::first_only, 1},
+   { "metrics", no_argument, &bench::metrics, 1},
    {0, 0, 0, 0}
   };
 
@@ -516,6 +519,7 @@ int main(int argc, char *argv[])
   cout << "To   : " << f2.to_string() << endl;
 
   init_b(conf_file);
+  bench::before_search();
   mitm(f1, f2, l);
 
   return 0;

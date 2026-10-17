@@ -9,3 +9,17 @@ RCViewer+.exe
 test.tfc
 t-count.py
 rcv_benchmarks*
+
+# Run outputs stay local but the directory itself is kept.
+outputs/*
+!outputs/.gitkeep
+
+# Scratch space of the regression suite.
+.regression/
+
+# Python caches
+__pycache__/
+
+# Golden outputs of the regression suite are kept event when an older rule
+# above matches their names.
+!tests/golden/**

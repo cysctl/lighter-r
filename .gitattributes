@@ -1,0 +1,6 @@
+# Golden outputs are compared byte by byte, so Git must never change
+# their line endings.
+tests/golden/** -text
+
+# Upstream file with Windows line endings. Git must keep its bytes as they are.
+test_sbox_from_implementation_c.py -text
