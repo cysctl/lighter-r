@@ -355,6 +355,9 @@ class MetricsHeaderTests(unittest.TestCase):
             "Algorithm": "PRESENT",
             "LUT": "C56B90AD3EF84712",
             "Bit-sliced": "9B70 E16C 32E5 59A6",
+            "Parity": "even",
+            "Diff. Uniformity": "4",
+            "Linearity": "8",
             "Library": "NCT_gc",
             "Result": "FOUND",
             "Reason": "-",
@@ -406,6 +409,12 @@ class MetricsHeaderTests(unittest.TestCase):
 
     def test_malformed_meeting_split_fails(self):
         self.assertTrue(self.check(**{"Meeting split": "600 + 500"}))
+
+    def test_wrong_parity_fails(self):
+        self.assertTrue(self.check(Parity="odd"))
+
+    def test_wrong_linearity_fails(self):
+        self.assertTrue(self.check(Linearity="4"))
 
     def test_reason_on_a_found_circuit_fails(self):
         self.assertTrue(self.check(Reason="cost limit"))
@@ -465,6 +474,9 @@ class NaRecordTests(unittest.TestCase):
             "Algorithm": "ODD",
             "LUT": "5C6B90AD3EF84712",
             "Bit-sliced": "5B70 E16C 32E5 99A6",
+            "Parity": "odd",
+            "Diff. Uniformity": "6",
+            "Linearity": "12",
             "Library": "NCT_gc",
             "Result": "N/A",
             "Reason": "node limit",
@@ -497,6 +509,9 @@ class NaRecordTests(unittest.TestCase):
 
     def test_wrong_node_count_fails(self):
         self.assertTrue(self.check(**{"Nodes total": "8333334"}))
+
+    def test_wrong_differential_uniformity_fails(self):
+        self.assertTrue(self.check(**{"Diff. Uniformity": "4"}))
 
     def test_missing_record_fails(self):
         new = result(exit_code=12, files={})
@@ -781,6 +796,10 @@ class MutationTests(unittest.TestCase):
             "bool node_limit = true;",
         )
         self.assert_fails("present_na_cost_limit", "Exit code is 12, expected 13")
+
+    def test_wrong_parity_in_the_header_is_caught(self):
+        edit(self.copy / "metrics.cpp", '? "even" : "odd"', '? "odd" : "even"')
+        self.assert_fails("present_metrics", "Parity is")
 
     def test_first_only_that_never_stops_is_caught(self):
         edit(self.copy / "metrics.cpp", "if (!first_only) return;", "return;")

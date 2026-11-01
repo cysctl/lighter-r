@@ -1,5 +1,6 @@
 #include "mitm.h"
 #include "metrics.h"
+#include "sbox_properties.h"
 
 #include <chrono>
 #include <cstdio>
@@ -48,19 +49,25 @@ namespace bench {
     args.assign(argv, argv + argc);
   }
 
-  // The last value of -o, which getopt also takes. It is a LUT only when
-  // it has 16 characters, otherwise the target was given bit-sliced.
-  static std::string lut() {
-    std::string value;
-    for(size_t i = 1; i < args.size(); i++){
-      if (args[i] == "-o" && i + 1 < args.size()) {
-        value = args[i + 1];
-      }
-      else if (args[i].rfind("-o", 0) == 0 && args[i].size() > 2) {
-        value = args[i].substr(2);
+  // The target as a lookup table. Bit 15 - x of row j of the bit-sliced
+  // form is bit 3 - j of s[x].
+  static sbox::lut_t target_lut() {
+    sbox::lut_t s{};
+    for (int x = 0; x < 16; x++) {
+      for (int j = 0; j < 4; j++) {
+        s[x] |= ((unsorted_arrival.bit_slice[j] >> (15 - x)) & 1) << (3 - j);
       }
     }
-    return value.size() == 16 ? value : "-";
+    return s;
+  }
+
+  // A lookup table as 16 hex digits, for example C56B90AD3EF84712.
+  static std::string lut_text(const sbox::lut_t &s) {
+    std::string text;
+    for (int x = 0; x < 16; x++) {
+      text += "0123456789ABCDEF"[s[x]];
+    }
+    return text;
   }
 
   // The -s label without the underscores that the tool adds around it.
@@ -177,13 +184,17 @@ namespace bench {
   long peak_kib = usage.ru_maxrss;
 #endif
 
+    sbox::lut_t s = target_lut();
     std::ostringstream out;
     out << std::fixed << std::setprecision(3)
         << "// --- METRICS BEGIN ---\n"
         << "// Format version   : 1\n"
         << "// Algorithm        : " << algorithm() << "\n"
-        << "// LUT              : " << lut() << "\n"
+        << "// LUT              : " << lut_text(s) << "\n"
         << "// Bit-sliced       : " << bit_sliced() << "\n"
+        << "// Parity           : " << (sbox::is_even(s) ? "even" : "odd") << "\n"
+        << "// Diff. Uniformity : " << sbox::differential_uniformity(sbox::ddt(s)) << "\n"
+        << "// Linearity        : " << sbox::linearity(sbox::lat(s)) << "\n"
         << "// Library          : " << library() << "\n"
         << "// Result           : " << result << "\n"
         << "// Reason           : " << reason << "\n"

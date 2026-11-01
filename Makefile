@@ -9,7 +9,7 @@ COMMIT ?= $(shell git describe --always --dirty --match=NONE --abbrev=12 2>/dev/
 
 all: $(EXEC)
 
-non-lin-search: main.o mitm.o bool_op.o string_bool_op.o utils.o impl_info.o metrics.o
+non-lin-search: main.o mitm.o bool_op.o string_bool_op.o utils.o impl_info.o metrics.o sbox_properties.o
 	$(CC) -o $@ $^ $(LDFLAGS)
 
 main.o: main.cpp mitm.h metrics.h
@@ -31,8 +31,11 @@ impl_info.o: impl_info.cpp mitm.h metrics.h
 	$(CC) -o $@ -c $< $(CFLAGS)
 
 # Built on every make, so the commit in the header is never out of date.
-metrics.o: metrics.cpp metrics.h mitm.h FORCE
+metrics.o: metrics.cpp metrics.h mitm.h sbox_properties.h FORCE
 	$(CC) -o $@ -c $< $(CFLAGS) -DLIGHTER_COMMIT=\"$(COMMIT)\"
+
+sbox_properties.o: sbox_properties.cpp sbox_properties.h
+	$(CC) -o $@ -c $< $(CFLAGS)
 
 FORCE:
 
