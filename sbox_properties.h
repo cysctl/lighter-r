@@ -31,8 +31,7 @@ namespace sbox {
 
   // The algebraic degree, from the truth tables of the coordinate
   // functions and the fast Moebius transform.
-  // To be added later.
-  // int algebraic_degree(const lut_t &s);
+  int algebraic_degree(const lut_t &s);
 }
 
 #endif

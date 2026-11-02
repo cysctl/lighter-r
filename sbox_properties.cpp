@@ -111,10 +111,46 @@ namespace sbox {
     return 2 * lin_s;
   }
 
-  /*
   int algebraic_degree(const lut_t &s) {
-    // TODO
-    return 0;
+    int degree = 0;
+    int n = s.size();
+
+    for (int bit_pos = 0; bit_pos <  4; ++bit_pos) {
+      // Truth tables
+      std::vector<int> tts;
+      for (int val : s) {
+        int bit = (val >> bit_pos) & 1;
+        tts.push_back(bit);
+      }
+
+      // Fast Mobius Transform
+      int step = 1;
+      while (step < n) {
+        for (int i = 0; i < n; i += step * 2) {
+          for (int j = 0; j < step; ++j) {
+            tts[i + j + step] ^= tts[i + j];
+          }
+        }
+
+        step *= 2;
+      }
+
+      for (int idx = 0; idx < static_cast<int>(tts.size()); ++idx) {
+        // ANF Coeff
+        int coeff = tts[idx];
+        if (coeff == 0) {
+          continue;
+        }
+
+        int weight = 0;
+        for (int b = 0; b < 4; ++b) {
+          weight += (idx >> b) & 1;
+        }
+
+        degree = std::max(weight, degree);
+      }
+    }
+
+    return degree;
   }
-  */
 }
