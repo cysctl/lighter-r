@@ -667,13 +667,25 @@ def compare_first_only(ref: RunResult, new: RunResult) -> list:
 HEADER_BEGIN = b"// --- METRICS BEGIN ---\n"
 HEADER_END = b"// --- METRICS END ---\n\n"
 
-# LUT and node count at the first circuit with NCT_gc, keyed by the
-# bit-sliced target. The node counts are the same on every machine.
+# Node count at the first circuit with NCT_gc, keyed by the bit-sliced
+# target. The node counts are the same on every machine.
 FIRST_CIRCUIT = {
-    "9B70 E16C 32E5 59A6": ("C56B90AD3EF84712", 3849110),  # PRESENT
-    "A555 C03F 4787 29B3": ("C6901A2B385D4E7F", 1846043),  # SKINNY
-    "5563 3C59 4EB1 8778": ("1A4C6F392DB7508E", 149629),  # GIFT
+    "9B70 E16C 32E5 59A6": 3849110,  # PRESENT
+    "A555 C03F 4787 29B3": 1846043,  # SKINNY
+    "5563 3C59 4EB1 8778": 149629,  # GIFT
 }
+
+# LUT, parity, differential uniformity, linearity and algebraic degree of
+# every target in the scenarios, keyed by the bit-sliced target. Linearity
+# is the largest absolute Walsh value over all masks with a nonzero output
+# mask.
+SBOX_PROPERTIES = {
+    "9B70 E16C 32E5 59A6": ("C56B90AD3EF84712", "even", "4", "8", "3"),  # PRESENT
+    "A555 C03F 4787 29B3": ("C6901A2B385D4E7F", "even", "4", "8", "3"),  # SKINNY
+    "5563 3C59 4EB1 8778": ("1A4C6F392DB7508E", "even", "6", "8", "3"),  # GIFT
+    "5B70 E16C 32E5 99A6": ("5C6B90AD3EF84712", "odd", "6", "12", "3"),  # ODD
+}
+PROPERTY_KEYS = ("LUT", "Parity", "Diff. Uniformity", "Linearity", "Algebraic Degree")
 
 
 def split_header(data: bytes) -> tuple:
@@ -718,6 +730,18 @@ def check_run_fields(name: str, fields: dict) -> list:
     return problems
 
 
+def check_properties(name: str, fields: dict) -> list:
+    """The LUT and the S-Box properties must match the bit-sliced target."""
+    known = SBOX_PROPERTIES.get(fields.get("Bit-sliced", ""))
+    if known is None:
+        return [f"{name} has a target without known properties"]
+    return [
+        f"{name} {key} is {fields.get(key)!r}, expected {value!r}"
+        for key, value in zip(PROPERTY_KEYS, known)
+        if fields.get(key) != value
+    ]
+
+
 def check_header(name: str, fields: dict | None, body: bytes) -> list:
     """
     The metrics header of one circuit file must agree with the file.
@@ -730,7 +754,7 @@ def check_header(name: str, fields: dict | None, body: bytes) -> list:
 
     bit_sliced = body_line(body, "//to : ")
     library = body_line(body, "// Logic Library : ")
-    lut, nodes = FIRST_CIRCUIT.get(bit_sliced or "", (None, None))
+    nodes = FIRST_CIRCUIT.get(bit_sliced or "")
     label = name.removeprefix("implementation").rsplit("_", 1)[0].strip("_")
     expected = {
         "Format version": "1",
@@ -741,8 +765,6 @@ def check_header(name: str, fields: dict | None, body: bytes) -> list:
         "Reason": "-",
         "Threads": "1",
     }
-    if lut is not None:
-        expected["LUT"] = lut
     if nodes is not None and library == "NCT_gc" and name.endswith("_0.c"):
         expected["Nodes total"] = str(nodes)
 
@@ -759,7 +781,7 @@ def check_header(name: str, fields: dict | None, body: bytes) -> list:
     elif cost is None or int(parts[1]) + int(parts[4]) != round(float(cost) * 100):
         problems.append(f"{name} Meeting split does not match the cost line")
 
-    return problems + check_run_fields(name, fields)
+    return problems + check_properties(name, fields) + check_run_fields(name, fields)
 
 
 def check_na_record(
@@ -788,7 +810,7 @@ def check_na_record(
     ]
     if body:
         problems.append(f"{name} has lines after the record")
-    return problems + check_run_fields(name, fields)
+    return problems + check_properties(name, fields) + check_run_fields(name, fields)
 
 
 def strip_headers(new: RunResult) -> tuple:
