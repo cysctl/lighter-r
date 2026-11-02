@@ -195,6 +195,7 @@ namespace bench {
         << "// Parity           : " << (sbox::is_even(s) ? "even" : "odd") << "\n"
         << "// Diff. Uniformity : " << sbox::differential_uniformity(sbox::ddt(s)) << "\n"
         << "// Linearity        : " << sbox::linearity(sbox::lat(s)) << "\n"
+        << "// Algebraic Degree : " << sbox::algebraic_degree(s) << "\n"
         << "// Library          : " << library() << "\n"
         << "// Result           : " << result << "\n"
         << "// Reason           : " << reason << "\n"

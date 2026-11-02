@@ -358,6 +358,7 @@ class MetricsHeaderTests(unittest.TestCase):
             "Parity": "even",
             "Diff. Uniformity": "4",
             "Linearity": "8",
+            "Algebraic Degree": "3",
             "Library": "NCT_gc",
             "Result": "FOUND",
             "Reason": "-",
@@ -415,6 +416,9 @@ class MetricsHeaderTests(unittest.TestCase):
 
     def test_wrong_linearity_fails(self):
         self.assertTrue(self.check(Linearity="4"))
+
+    def test_wrong_algebraic_degree_fails(self):
+        self.assertTrue(self.check(**{"Algebraic Degree": "2"}))
 
     def test_reason_on_a_found_circuit_fails(self):
         self.assertTrue(self.check(Reason="cost limit"))
@@ -477,6 +481,7 @@ class NaRecordTests(unittest.TestCase):
             "Parity": "odd",
             "Diff. Uniformity": "6",
             "Linearity": "12",
+            "Algebraic Degree": "3",
             "Library": "NCT_gc",
             "Result": "N/A",
             "Reason": "node limit",

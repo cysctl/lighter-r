@@ -667,24 +667,25 @@ def compare_first_only(ref: RunResult, new: RunResult) -> list:
 HEADER_BEGIN = b"// --- METRICS BEGIN ---\n"
 HEADER_END = b"// --- METRICS END ---\n\n"
 
-# LUT and node count at the first circuit with NCT_gc, keyed by the
-# bit-sliced target. The node counts are the same on every machine.
+# Node count at the first circuit with NCT_gc, keyed by the bit-sliced
+# target. The node counts are the same on every machine.
 FIRST_CIRCUIT = {
     "9B70 E16C 32E5 59A6": 3849110,  # PRESENT
     "A555 C03F 4787 29B3": 1846043,  # SKINNY
     "5563 3C59 4EB1 8778": 149629,  # GIFT
 }
 
-# LUT, parity, differential uniformity and linearity of every target in the
-# scenarios, keyed by the bit-sliced target. Linearity is the largest
-# absolute Walsh value over all masks with a nonzero output mask.
+# LUT, parity, differential uniformity, linearity and algebraic degree of
+# every target in the scenarios, keyed by the bit-sliced target. Linearity
+# is the largest absolute Walsh value over all masks with a nonzero output
+# mask.
 SBOX_PROPERTIES = {
-    "9B70 E16C 32E5 59A6": ("C56B90AD3EF84712", "even", "4", "8"),  # PRESENT
-    "A555 C03F 4787 29B3": ("C6901A2B385D4E7F", "even", "4", "8"),  # SKINNY
-    "5563 3C59 4EB1 8778": ("1A4C6F392DB7508E", "even", "6", "8"),  # GIFT
-    "5B70 E16C 32E5 99A6": ("5C6B90AD3EF84712", "odd", "6", "12"),  # ODD
+    "9B70 E16C 32E5 59A6": ("C56B90AD3EF84712", "even", "4", "8", "3"),  # PRESENT
+    "A555 C03F 4787 29B3": ("C6901A2B385D4E7F", "even", "4", "8", "3"),  # SKINNY
+    "5563 3C59 4EB1 8778": ("1A4C6F392DB7508E", "even", "6", "8", "3"),  # GIFT
+    "5B70 E16C 32E5 99A6": ("5C6B90AD3EF84712", "odd", "6", "12", "3"),  # ODD
 }
-PROPERTY_KEYS = ("LUT", "Parity", "Diff. Uniformity", "Linearity")
+PROPERTY_KEYS = ("LUT", "Parity", "Diff. Uniformity", "Linearity", "Algebraic Degree")
 
 
 def split_header(data: bytes) -> tuple:
