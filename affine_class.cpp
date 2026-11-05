@@ -113,7 +113,7 @@ namespace sbox {
     const int lin = linearity(lat(s));
     const int deg = algebraic_degree(s);
     for (std::size_t i = 0; i < representatives.size(); ++i) {
-      const ENtry& e = representatives[i];
+      const Entry& e = representatives[i];
       if (e.diff == diff && e.lin == lin && e.deg == deg && affine_equivalent(e.sbox, target)) {
         return static_cast<int>(i);
       }
