@@ -1,6 +1,7 @@
 #include "mitm.h"
 #include "metrics.h"
 #include "sbox_properties.h"
+#include "affine_class.h"
 
 #include <chrono>
 #include <cstdio>
@@ -170,6 +171,34 @@ namespace bench {
     return text;
   }
 
+  // Time spent on finding the affine class. It is not part of the search,
+  // so the wall and CPU times in the metrics block leave it out.
+  static double class_wall = 0;
+  static double class_cpu = 0;
+
+  // CPU time of the whole process so far, in seconds.
+  static double cpu_seconds() {
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    return usage.ru_utime.tv_sec + usage.ru_stime.tv_sec
+         + (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6;
+  }
+
+  // The affine class of the target as text. It is found only once, because
+  // the search for it can take a few seconds.
+  static std::string affine_class_text(const sbox::lut_t &s) {
+    static std::string text;
+    if (text.empty()) {
+      auto wall_start = std::chrono::steady_clock::now();
+      double cpu_start = cpu_seconds();
+      int found = sbox::affine_class(s);
+      text = found < 0 ? "-" : std::to_string(found);
+      class_wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_start).count();
+      class_cpu = cpu_seconds() - cpu_start;
+    }
+    return text;
+  }
+
   // The metrics block that circuit files and N/A records start with.
   static std::string block(const std::string &result, const std::string &reason, const std::string &split) {
     std::chrono::duration<double> wall = std::chrono::steady_clock::now() - started;
@@ -184,7 +213,13 @@ namespace bench {
   long peak_kib = usage.ru_maxrss;
 #endif
 
+    // The times are taken first, so the search for the affine class below
+    // does not count in this block either.
+    double wall_s = wall.count() - class_wall;
+    double cpu_s = cpu - class_cpu;
     sbox::lut_t s = target_lut();
+    std::string affine = affine_class_text(s);
+
     std::ostringstream out;
     out << std::fixed << std::setprecision(3)
         << "// --- METRICS BEGIN ---\n"
@@ -196,13 +231,14 @@ namespace bench {
         << "// Diff. Uniformity : " << sbox::differential_uniformity(sbox::ddt(s)) << "\n"
         << "// Linearity        : " << sbox::linearity(sbox::lat(s)) << "\n"
         << "// Algebraic Degree : " << sbox::algebraic_degree(s) << "\n"
+        << "// Affine Class     : " << affine << "\n"
         << "// Library          : " << library() << "\n"
         << "// Result           : " << result << "\n"
         << "// Reason           : " << reason << "\n"
         << "// Meeting split    : " << split << "\n"
         << "// Nodes total      : " << nodes_cmp << "\n"
-        << "// Wall time (s)    : " << wall.count() << "\n"
-        << "// CPU time (s)     : " << cpu << "\n"
+        << "// Wall time (s)    : " << wall_s << "\n"
+        << "// CPU time (s)     : " << cpu_s << "\n"
         << "// Peak RSS (KiB)   : " << peak_kib << "\n"
         << "// Threads          : " << omp_nb_threads << "\n"
         << "// Command line     : " << command_line() << "\n"

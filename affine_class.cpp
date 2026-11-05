@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include "affine_class.h"
 #include "representatives.hpp"
 
 // Number of input bits of the S-Box.
@@ -96,4 +97,27 @@ std::optional<std::pair<int, int>> affine_equivalent(const SBox& S1, const SBox&
     }
   }
   return std::nullopt;
+}
+
+namespace sbox {
+  int affine_class(const lut_t& s) {
+    SBox target{};
+    for (int x = 0; x < N; ++x) {
+      target[x] = static_cast<std::uint8_t>(s[x]);
+    }
+
+    // Affine equivalent S-Boxes have the same differential uniformity,
+    // linearity and algebraic degree, so only the representatives with
+    // the same three values need the full check.
+    const int diff = differential_uniformity(ddt(s));
+    const int lin = linearity(lat(s));
+    const int deg = algebraic_degree(s);
+    for (std::size_t i = 0; i < representatives.size(); ++i) {
+      const ENtry& e = representatives[i];
+      if (e.diff == diff && e.lin == lin && e.deg == deg && affine_equivalent(e.sbox, target)) {
+        return static_cast<int>(i);
+      }
+    }
+    return -1;
+  }
 }
