@@ -191,8 +191,9 @@ namespace bench {
     if (text.empty()) {
       auto wall_start = std::chrono::steady_clock::now();
       double cpu_start = cpu_seconds();
-      int found = sbox::affine_class(s);
-      text = found < 0 ? "-" : std::to_string(found);
+      sbox::lut_t representative{};
+      bool found = sbox::affine_class(s, representative);
+      text = found ? lut_text(representative) : "-";
       class_wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_start).count();
       class_cpu = cpu_seconds() - cpu_start;
     }

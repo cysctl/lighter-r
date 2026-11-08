@@ -100,7 +100,7 @@ std::optional<std::pair<int, int>> affine_equivalent(const SBox& S1, const SBox&
 }
 
 namespace sbox {
-  int affine_class(const lut_t& s) {
+  bool affine_class(const lut_t& s, lut_t& representative) {
     SBox target{};
     for (int x = 0; x < N; ++x) {
       target[x] = static_cast<std::uint8_t>(s[x]);
@@ -112,12 +112,14 @@ namespace sbox {
     const int diff = differential_uniformity(ddt(s));
     const int lin = linearity(lat(s));
     const int deg = algebraic_degree(s);
-    for (std::size_t i = 0; i < representatives.size(); ++i) {
-      const Entry& e = representatives[i];
+    for (const Entry& e : representatives) {
       if (e.diff == diff && e.lin == lin && e.deg == deg && affine_equivalent(e.sbox, target)) {
-        return static_cast<int>(i);
+        for (int x = 0; x < N; ++x) {
+          representative[x] = e.sbox[x];
+        }
+        return true;
       }
     }
-    return -1;
-  }
+    return false;
+    }
 }

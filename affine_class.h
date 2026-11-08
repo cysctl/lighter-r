@@ -6,9 +6,9 @@
 #include "sbox_properties.h"
 
 namespace sbox {
-  // The position of the representative in representatives.hpp that is
-  // affine equivalent to s, or -1 if there is none.
-  int affine_class(const lut_t &s);
+  // Finds the representative in representatives.hpp that is affine
+  // equivalent to s. Returns false if there is none.
+  bool affine_class(const lut_t &s, lut_t &representative);
 }
 
 #endif
