@@ -200,7 +200,7 @@ The `libraries` folder has the gate libraries. In the file names, `gc` means gat
 |`NCT_2qbc.conf`|`RNOT1`, `CNOT1`, `CCNOT2`|0.01, 1, 5|
 |`MCT_gc.conf`|`RNOT1`, `CNOT1`, `CCNOT2`, `CCCNOT2`|1, 1, 1, 1|
 |`MCT_qc.conf`|`RNOT1`, `CNOT1`, `CCNOT2`, `CCCNOT2`|1, 1, 5, 13|
-|`MCT_2qbc.conf`|`RNOT1`, `CNOT1`, `CCNOT2`, `CCCNOT2` and four Fredkin gates|0.01, 1, 5, 5, 5|
+|`MCT_2qbc.conf`|`RNOT1`, `CNOT1`, `CCNOT2`, `CCCNOT2` and four Fredkin gates|0.01, 1, 5, 5, 5, 5, 5, 5|
 |`CPU.conf`, `TSMC65nm.conf`, `UMC180nm.conf`|Classical gates, not for reversible circuits|See the file|
 
 ## Converting Circuits With revsbox
