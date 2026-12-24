@@ -239,7 +239,7 @@ python3 tools/regression.py
 GitHub Actions runs the tests for every push and pull request to `develop` and `master`.
 
 ## AI Usage Policy
-Commits that end with an `Assisted-by: Claude` line were made with an AI assistant. Commits without this line were made by the developer alone. This README and the pull request texts were written by the AI assistant.
+Commits that end with an `Assisted-by` line were made with an AI assistant. Commits without this line were made by the developer alone. This README, the pull request texts and the release notes were written by an AI assistant.
 
 ## License
 This repository keeps the license of the original LIGHTER-R repository. The [LICENSE](LICENSE) file is the Eclipse Public License 2.0, the same file as in the original repository. Some source files from the original code also have headers that name the GNU General Public License version 3 or later. These headers are kept as they are.
