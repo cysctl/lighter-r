@@ -40,7 +40,7 @@ The `non-lin-search` tool has the parameters below.
 |`-f`|To choose the gate library file.|Yes.|Path of a `.conf` file.|`-f libraries/NCT_gc.conf`|
 |`-q`|To enable all reversible gates.|No.|-|`-q`|
 |`-l`|To set the cost limit of the search.|Yes.|A whole number.|`-l 20`|
-|`-r`|To set the node limit of the search.|Yes.|A whole number.|`-r 1`|
+|`-r`|To set the memory limit of the search; the tool converts it to an internal node limit.|Yes.|A whole number.|`-r 1`|
 |`-p`|To set the number of threads. Use `-p 1` to get the same result in every run.|Yes.|A whole number.|`-p 1`|
 |`-u`|To expand only the start function.|No.|-|`-u`|
 |`-v`|To print more information during the search.|No.|-|`-v`|
