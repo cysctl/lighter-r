@@ -3,17 +3,19 @@
 # Every run builds the pinned Docker image and runs the unit tests of the
 # regression suite inside it. Then one of the slower suites follows.
 #
-#     quick        develop (push or pull request)
-#     full         master (push or pull request)
-#     mutation     only when the workflow is started by hand
+#     full         every push and pull request to master
+#     quick        only when the workflow is started by hand
+#     mutation     when the workflow is started by hand and once a week
+#
+# The weekly run also builds the image from scratch, without the cache.
 
 name: CI
 
 on:
   push:
-    branches: [develop, master]
+    branches: [master]
   pull_request:
-    branches: [develop, master]
+    branches: [master]
   workflow_dispatch:
     inputs:
       suite:
@@ -21,6 +23,13 @@ on:
         type: choice
         options: [quick, full, mutation]
         default: full
+      fresh:
+        description: Build the Docker image without the cache
+        type: boolean
+        default: false
+  schedule:
+    # Every Monday at 04:17 UTC
+    - cron: "17 4 * * 1"
 
 permissions:
   contents: read
@@ -32,8 +41,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # A manual run uses the chosen suite. Otherwise the target branch decides.
-  SUITE: ${{ inputs.suite || ((github.base_ref || github.ref_name) == 'master' && 'full' || 'quick') }}
+  # A manual run uses the chosen suite. Every other run uses the full suite.
+  SUITE: ${{ inputs.suite || 'full' }}
 
 jobs:
   test:
@@ -41,24 +50,25 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The suite needs the original-upload tag and the full history
           fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Build the Docker image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc #v7
         with:
           context: .
           load: true
           tags: lighter-r:dev
-          # Full runs ignore the cache, so the release path always proves
-          # that the image still builds from scratch.
-          no-cache: ${{ env.SUITE == 'full' }}
+          # The base image and the build tools are pinned, so a cached layer
+          # gives the same compiler as a new one. The weekly run proves that
+          # the image still builds from scratch.
+          no-cache: ${{ github.event_name == 'schedule' || inputs.fresh == true }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -83,7 +93,7 @@ jobs:
         run: docker exec ci python3 tools/regression.py
 
       - name: Run the mutation tests
-        if: env.SUITE == 'mutation'
+        if: env.SUITE == 'mutation' || github.event_name == 'schedule'
         run: >
           docker exec -e LIGHTER_MUTATION_TESTS=1 ci
           python3 -m unittest discover -s tests -k MutationTests -v

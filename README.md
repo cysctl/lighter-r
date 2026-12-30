@@ -211,7 +211,7 @@ python3 -m unittest discover -s tests
 python3 tools/regression.py --quick
 python3 tools/regression.py
 ```
-GitHub Actions runs the tests for every push and pull request to `develop` and `master`.
+GitHub Actions runs the tests for every push and pull request to `master`.
 
 ## AI Usage Policy
 Commits that end with an `Assisted-by` line were made with an AI assistant. Commits without this line were made by the developer alone. This README, the pull request texts and the release notes were written by an AI assistant.
