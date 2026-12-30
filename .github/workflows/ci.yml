@@ -3,17 +3,17 @@
 # Every run builds the pinned Docker image and runs the unit tests of the
 # regression suite inside it. Then one of the slower suites follows.
 #
-#     quick        develop (push or pull request)
-#     full         master (push or pull request)
+#     full         every push and pull request to master
+#     quick        only when the workflow is started by hand
 #     mutation     only when the workflow is started by hand
 
 name: CI
 
 on:
   push:
-    branches: [develop, master]
+    branches: [master]
   pull_request:
-    branches: [develop, master]
+    branches: [master]
   workflow_dispatch:
     inputs:
       suite:
@@ -32,8 +32,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # A manual run uses the chosen suite. Otherwise the target branch decides.
-  SUITE: ${{ inputs.suite || ((github.base_ref || github.ref_name) == 'master' && 'full' || 'quick') }}
+  # A manual run uses the chosen suite. Every other run uses the full suite.
+  SUITE: ${{ inputs.suite || 'full' }}
 
 jobs:
   test:
