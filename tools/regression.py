@@ -25,13 +25,14 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 # Settings
@@ -584,6 +585,29 @@ def run_tool(
         files,
         seconds,
     )
+
+
+# CNOT order
+
+# A CNOT line of the original tool, with the target as the first argument.
+OLD_CNOT = re.compile(
+    rb"^(F\[([0-3])\] = CNOT1\()(F\[\2\]), (F\[[0-3]\])(\);)$", re.MULTILINE
+)
+
+
+def standard_cnot_order(result: RunResult) -> RunResult:
+    """
+    Rewrite the circuits of the reference with the target of a CNOT last.
+
+    The original tool writes F[t] = CNOT1(F[t], F[c]) and the candidate
+    writes F[t] = CNOT1(F[c], F[t]). Only the reference is rewritten, so a
+    candidate that writes the old order fails. Every other byte stays as it
+    is and is still compared.
+    """
+    files = {
+        name: OLD_CNOT.sub(rb"\1\4, \3\5", data) for name, data in result.files.items()
+    }
+    return replace(result, files=files)
 
 
 # Comparing

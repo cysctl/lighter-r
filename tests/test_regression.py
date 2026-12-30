@@ -153,6 +153,49 @@ class FirstDifferenceTests(unittest.TestCase):
         self.assertIn("bytes differ", lines[0])
 
 
+class CnotOrderTests(unittest.TestCase):
+    """standard_cnot_order must change the CNOT order and nothing else."""
+
+    def convert(self, line: bytes) -> bytes:
+        converted = regression.standard_cnot_order(result(files={"x.c": line}))
+        return converted.files["x.c"]
+
+    def test_target_moves_to_the_end(self):
+        self.assertEqual(
+            self.convert(b"a\nF[2] = CNOT1(F[2], F[0]);\nb\n"),
+            b"a\nF[2] = CNOT1(F[0], F[2]);\nb\n",
+        )
+
+    def test_standard_order_is_kept(self):
+        line = b"F[2] = CNOT1(F[0], F[2]);\n"
+        self.assertEqual(self.convert(line), line)
+
+    def test_other_lines_are_kept(self):
+        for line in (
+            b"F[1] = X[2];\n",
+            b"F[1] = RNOT1(F[1]);\n",
+            b"F[1] = CCNOT2(F[2], F[0], F[1]);\n",
+            b"F[0] = CCCNOT2(F[1], F[2], F[3], F[0]);\n",
+            b"F[0] = XOR2 (F[0], F[1]);\n",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(self.convert(line), line)
+
+    def test_only_files_are_changed(self):
+        line = b"F[2] = CNOT1(F[2], F[0]);\n"
+        original = result(stdout=line, stderr=line)
+        self.assertEqual(regression.standard_cnot_order(original), original)
+
+    def test_candidate_in_the_old_order_fails(self):
+        old = result(files={"x.c": b"F[2] = CNOT1(F[2], F[0]);\n"})
+        self.assertTrue(regression.compare(regression.standard_cnot_order(old), old))
+
+    def test_wrong_control_is_still_found(self):
+        old = result(files={"x.c": b"F[2] = CNOT1(F[2], F[0]);\n"})
+        new = result(files={"x.c": b"F[2] = CNOT1(F[1], F[2]);\n"})
+        self.assertTrue(regression.compare(regression.standard_cnot_order(old), new))
+
+
 class ExpectationTests(unittest.TestCase):
     """check_expectation function must stop two empty runs from passing"""
 
