@@ -69,12 +69,16 @@ def clone_repository(target: Path) -> Path:
     """
     Make a private copy of the repository for tests that change files.
 
-    The copy holds the committed history and the tag. The regression script
-    of the working tree is copied over it, so uncomitted changes to the
-    script are tested as well.
+    The copy holds the committed history and the tag. The files of the
+    working tree are copied over it, so uncommitted changes are tested as
+    well.
     """
     git(REPO, "clone", "--quiet", "--no-hardlinks", str(REPO), str(target))
-    shutil.copy2(REPO / "tools" / "regression.py", target / "tools" / "regression.py")
+    names = git(REPO, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    for name in names.split("\0"):
+        if name and (REPO / name).is_file():
+            (target / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO / name, target / name)
     return target
 
 
