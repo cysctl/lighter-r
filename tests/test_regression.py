@@ -719,6 +719,24 @@ class GuardTests(unittest.TestCase):
             ["Protected file changed libraries/NCT_gc.conf"],
         )
 
+    def test_missing_approved_edit_is_found(self):
+        edit(self.copy / "string_bool_op.cpp", ", operation == CNOT1);", ");")
+        self.assertEqual(
+            regression.check_protected_files(),
+            ["Protected file changed string_bool_op.cpp"],
+        )
+
+    def test_extra_change_next_to_an_approved_edit_is_found(self):
+        edit(
+            self.copy / "string_bool_op.cpp",
+            ", operation == CNOT1);",
+            ", operation == CNOT1); ",
+        )
+        self.assertEqual(
+            regression.check_protected_files(),
+            ["Protected file changed string_bool_op.cpp"],
+        )
+
     def test_changed_free_file_is_not_a_protected_change(self):
         edit(
             self.copy / "main.cpp",
@@ -836,6 +854,10 @@ class MutationTests(unittest.TestCase):
     def test_change_in_an_algorithm_file_is_caught(self):
         edit(self.copy / "mitm.cpp", "long nodes_cmp = 0;", "long nodes_cmp = 0; ")
         self.assert_fails("present_ram_overflow", "Protected file changed mitm.cpp")
+
+    def test_old_cnot_order_is_caught(self):
+        edit(self.copy / "string_bool_op.cpp", ", operation == CNOT1);", ");")
+        self.assert_fails("gift_gc", "Content of implementation_GIFT_0.c")
 
     def test_ignored_outputs_folder_is_caught(self):
         edit(self.copy / "metrics.cpp", 'return "outputs/" + name;', "return name;")

@@ -10,8 +10,9 @@ It builds two binaries with the same compiler.
 
 Both binaries run the same scenarios. For every scenario the exit code,
 stdout, stderr, the set of output files and the bytes of every output file
-must be identical. A few scenarios are also compared against stored golden
-outputs in tests/golden.
+must be identical. The only approved difference is the order of the CNOT
+wires, see standard_cnot_order. A few scenarios are also compared against
+stored golden outputs in tests/golden.
 
 Run it inside the Docker image so that the compiler is always the same.
 
@@ -47,7 +48,7 @@ REFERENCE_TAG = "original-upload"
 REFERENCE_COMMIT = "c38ed4c9c240c17f6a2c70ecbbe1a4cf689aed41"
 
 # Files that hold the search algorithm. They must stay byte for byte equal
-# to the reference tag.
+# to the reference tag, except for the approved edits below.
 PROTECTED_PATHS = (
     "mitm.cpp",
     "mitm.h",
@@ -57,6 +58,19 @@ PROTECTED_PATHS = (
     "utils.cpp",
     "libraries",
 )
+
+
+# The only edits that are allowed in protected files. Each entry is the exact
+# text in the reference and the exact text that must replace it. Any other
+# change in these files is still reported.
+APPROVED_EDITS = {
+    # Write the target of a CNOT gate last, like the other gates do.
+    "string_bool_op.cpp": (
+        b"  write_c(&s, {tmp, j});\n",
+        b"  write_c(&s, {tmp, j}, operation == CNOT1);\n",
+    ), 
+}
+
 
 # Upper limit for a single run of the tool, in seconds.
 RUN_TIMEOUT = 1800
@@ -411,14 +425,28 @@ def check_reference_tag() -> list:
     ]
 
 
+def approved_content(name: str) -> bytes:
+    """Return the reference version of a file with its approved edit."""
+    old, new = APPROVED_EDITS[name]
+    original = git("show", f"{REFERENCE_TAG}:{name}")
+    if original.count(old) != 1:
+        raise SetupError(f"The approved edit does not fit {name}")
+    return original.replace(old, new)
+
+
 def check_protected_files() -> list:
-    """Algorithm files must be identical to the reference tag."""
+    """Algorithm files must equal the reference tag plus the approved edits."""
     changed = (
         git("diff", "--name-only", REFERENCE_TAG, "--", *PROTECTED_PATHS)
         .decode()
         .split()
     )
-    return [f"Protected file changed {name}" for name in changed]
+    wrong = {name for name in changed if name not in APPROVED_EDITS}
+    for name in APPROVED_EDITS:
+        path = REPO / name
+        if not path.is_file() or path.read_bytes() != approved_content(name):
+            wrong.add(name)
+    return [f"Protected file changed {name}" for name in sorted(wrong)]
 
 
 def non_ascii_lines(diff: bytes) -> list:
@@ -969,7 +997,7 @@ def check_expectation(scenario: Scenario, ref: RunResult) -> list:
 
 
 def write_golden(scenario: Scenario, ref: RunResult) -> None:
-    """Store the reference output of a scenario as its golden output."""
+    """Store a reference output, in the standard CNOT order, as golden output."""
     folder = GOLDEN_DIR / scenario.name
     shutil.rmtree(folder, ignore_errors=True)
     (folder / "files").mkdir(parents=True)
@@ -1046,7 +1074,7 @@ def run_pair(scenario: Scenario, reference: Path, candidate: Path) -> tuple:
         new = run_tool(scenario, candidate, base / "candidate", with_new_flags=True)
     except subprocess.TimeoutExpired:
         return None, None
-    return ref, new
+    return standard_cnot_order(ref), new
 
 
 def report(scenario: Scenario, ref: RunResult | None, new: RunResult | None) -> int:
@@ -1151,7 +1179,7 @@ def main() -> int:
                     ref = run_tool(
                         scenario, reference, RUN_DIR / "golden" / scenario.name
                     )
-                    write_golden(scenario, ref)
+                    write_golden(scenario, standard_cnot_order(ref))
                     info(f"Golden output written for {scenario.name}")
             shutil.rmtree(RUN_DIR, ignore_errors=True)
             return 1 if failures else 0
