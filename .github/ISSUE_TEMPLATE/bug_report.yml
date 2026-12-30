@@ -1,0 +1,53 @@
+name: Bug report
+description: The tool crashes, gives a wrong circuit or behaves in an unexpected way
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Say also what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The full command, with the S-Box and the library.
+      placeholder: ./non-lin-search -q -o C56B90AD3EF84712 -s PRESENT -f libraries/NCT_gc.conf -p 1 -r 8
+      render: bash
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: >
+        The text in the terminal and, if there is one, the circuit file. A
+        metrics block shows your hardware and system. Remove the Host line if
+        you do not want to share it.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: The operating system and the first line of `g++ --version`, or Docker.
+      placeholder: Ubuntu 24.04, g++ 13.3.0
+  - type: dropdown
+    id: upstream
+    attributes:
+      label: Does it also happen in the original LIGHTER-R?
+      description: The original code is under the tag original-upload.
+      options:
+        - I did not check
+        - "Yes"
+        - "No"
+    validations:
+      required: true
