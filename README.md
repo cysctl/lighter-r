@@ -203,31 +203,6 @@ The `libraries` folder has the gate libraries. In the file names, `gc` means gat
 |`MCT_2qbc.conf`|`RNOT1`, `CNOT1`, `CCNOT2`, `CCCNOT2` and four Fredkin gates|0.01, 1, 5, 5, 5, 5, 5, 5|
 |`CPU.conf`, `TSMC65nm.conf`, `UMC180nm.conf`|Classical gates, not for reversible circuits|See the file|
 
-## Converting Circuits With revsbox
-[revsbox](https://github.com/cysctl/revsbox) is a separate Python library. It turns the circuit files of this tool into Qiskit circuits and saves them as OpenQASM 3 or PNG files. revsbox is not stable yet, so it can change over time.
-
-```bash
-git clone https://github.com/cysctl/revsbox.git
-cd revsbox
-pip install ".[draw]"
-```
-
-The example below reads the circuit file from the examples above.
-```python
-from revsbox.decomposition import to_nct
-from revsbox.export import write_png, write_qasm
-from revsbox.gate import SBoxGate
-from revsbox.parser import load
-
-ir = load("outputs/implementation_PRESENT_0.c")
-gate = SBoxGate(ir, label="PRESENT")
-circuit = to_nct(gate)
-
-write_qasm(circuit, "PRESENT.qasm", layout=ir)
-write_png(circuit, "PRESENT.png")
-```
-`gate` is a Qiskit gate and `circuit` is a Qiskit `QuantumCircuit`. LIGHTER-R moves the bits between the wires, so the comments at the top of the OpenQASM file show which qubit holds each bit. See the revsbox README for more.
-
 ## Testing
 A regression suite makes sure that the changes do not alter the search algorithm. It builds the original code and the current code, runs both with the original options and checks that their outputs are the same byte for byte. It also checks the new options.
 
