@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest a new option, metric or library
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need?
+      description: Describe the problem or the use case.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: >
+        For example a new option and its output. The search algorithm and its
+        files are kept as in the original, so changes to them are rarely
+        accepted.
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
+      description: Links, papers or examples.
