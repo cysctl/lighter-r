@@ -69,12 +69,16 @@ def clone_repository(target: Path) -> Path:
     """
     Make a private copy of the repository for tests that change files.
 
-    The copy holds the committed history and the tag. The regression script
-    of the working tree is copied over it, so uncomitted changes to the
-    script are tested as well.
+    The copy holds the committed history and the tag. The files of the
+    working tree are copied over it, so uncommitted changes are tested as
+    well.
     """
     git(REPO, "clone", "--quiet", "--no-hardlinks", str(REPO), str(target))
-    shutil.copy2(REPO / "tools" / "regression.py", target / "tools" / "regression.py")
+    names = git(REPO, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    for name in names.split("\0"):
+        if name and (REPO / name).is_file():
+            (target / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO / name, target / name)
     return target
 
 
@@ -147,6 +151,49 @@ class FirstDifferenceTests(unittest.TestCase):
     def test_reports_a_missing_final_newline(self):
         lines = regression.first_difference(b"a\n", b"a")
         self.assertIn("bytes differ", lines[0])
+
+
+class CnotOrderTests(unittest.TestCase):
+    """standard_cnot_order must change the CNOT order and nothing else."""
+
+    def convert(self, line: bytes) -> bytes:
+        converted = regression.standard_cnot_order(result(files={"x.c": line}))
+        return converted.files["x.c"]
+
+    def test_target_moves_to_the_end(self):
+        self.assertEqual(
+            self.convert(b"a\nF[2] = CNOT1(F[2], F[0]);\nb\n"),
+            b"a\nF[2] = CNOT1(F[0], F[2]);\nb\n",
+        )
+
+    def test_standard_order_is_kept(self):
+        line = b"F[2] = CNOT1(F[0], F[2]);\n"
+        self.assertEqual(self.convert(line), line)
+
+    def test_other_lines_are_kept(self):
+        for line in (
+            b"F[1] = X[2];\n",
+            b"F[1] = RNOT1(F[1]);\n",
+            b"F[1] = CCNOT2(F[2], F[0], F[1]);\n",
+            b"F[0] = CCCNOT2(F[1], F[2], F[3], F[0]);\n",
+            b"F[0] = XOR2 (F[0], F[1]);\n",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(self.convert(line), line)
+
+    def test_only_files_are_changed(self):
+        line = b"F[2] = CNOT1(F[2], F[0]);\n"
+        original = result(stdout=line, stderr=line)
+        self.assertEqual(regression.standard_cnot_order(original), original)
+
+    def test_candidate_in_the_old_order_fails(self):
+        old = result(files={"x.c": b"F[2] = CNOT1(F[2], F[0]);\n"})
+        self.assertTrue(regression.compare(regression.standard_cnot_order(old), old))
+
+    def test_wrong_control_is_still_found(self):
+        old = result(files={"x.c": b"F[2] = CNOT1(F[2], F[0]);\n"})
+        new = result(files={"x.c": b"F[2] = CNOT1(F[1], F[2]);\n"})
+        self.assertTrue(regression.compare(regression.standard_cnot_order(old), new))
 
 
 class ExpectationTests(unittest.TestCase):
@@ -672,6 +719,24 @@ class GuardTests(unittest.TestCase):
             ["Protected file changed libraries/NCT_gc.conf"],
         )
 
+    def test_missing_approved_edit_is_found(self):
+        edit(self.copy / "string_bool_op.cpp", ", operation == CNOT1);", ");")
+        self.assertEqual(
+            regression.check_protected_files(),
+            ["Protected file changed string_bool_op.cpp"],
+        )
+
+    def test_extra_change_next_to_an_approved_edit_is_found(self):
+        edit(
+            self.copy / "string_bool_op.cpp",
+            ", operation == CNOT1);",
+            ", operation == CNOT1); ",
+        )
+        self.assertEqual(
+            regression.check_protected_files(),
+            ["Protected file changed string_bool_op.cpp"],
+        )
+
     def test_changed_free_file_is_not_a_protected_change(self):
         edit(
             self.copy / "main.cpp",
@@ -789,6 +854,10 @@ class MutationTests(unittest.TestCase):
     def test_change_in_an_algorithm_file_is_caught(self):
         edit(self.copy / "mitm.cpp", "long nodes_cmp = 0;", "long nodes_cmp = 0; ")
         self.assert_fails("present_ram_overflow", "Protected file changed mitm.cpp")
+
+    def test_old_cnot_order_is_caught(self):
+        edit(self.copy / "string_bool_op.cpp", ", operation == CNOT1);", ");")
+        self.assert_fails("gift_gc", "Content of implementation_GIFT_0.c")
 
     def test_ignored_outputs_folder_is_caught(self):
         edit(self.copy / "metrics.cpp", 'return "outputs/" + name;', "return name;")

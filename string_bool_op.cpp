@@ -80,7 +80,7 @@ string bool_op_two_inputs(const function_t f, int operation, string s, bool reve
     else b = f.prev;
     if(a == b) break;
   }
-  write_c(&s, {tmp, j});
+  write_c(&s, {tmp, j}, operation == CNOT1);
   return s;
 }
 
